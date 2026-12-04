@@ -4,6 +4,8 @@ const dns = require('dns').promises, net = require('net');
 const { Readable } = require('stream');
 const crypto = require('crypto');
 const zlib = require('zlib');
+try { dns.setDefaultResultOrder('ipv4first'); } catch (e) {}
+try { if (net.setDefaultAutoSelectFamily) net.setDefaultAutoSelectFamily(true); } catch (e) {}
 
 const PORT = process.env.PORT || 8080;
 const ACCESS_CODE = process.env.ACCESS_CODE || '';          // optional: require a code to use the site
@@ -161,15 +163,15 @@ const ddgBlocked = (status, html) => status === 202 || status === 403 || status 
   /anomaly-modal|bots use DuckDuckGo too|challenge-form|unusual traffic/i.test(html);
 // If DuckDuckGo refuses a search from this server, try these instead, in order.
 function searchFallbacks(u) {
-  const q = u.searchParams.get('q'); if (!q) return [];
+  const q = u.searchParams.get('q') || u.searchParams.get('p'); if (!q) return [];
   const e = encodeURIComponent(q);
-  return ['https://html.duckduckgo.com/html/?q=' + e, 'https://www.mojeek.com/search?q=' + e]
+  return ['https://www.bing.com/search?q=' + e, 'https://html.duckduckgo.com/html/?q=' + e, 'https://www.mojeek.com/search?q=' + e]
     .filter(x => new URL(x).hostname !== u.hostname);
 }
 
 // ---- making searches fast ----
-const SEARCH_HOSTS = new Set(['lite.duckduckgo.com', 'html.duckduckgo.com', 'www.mojeek.com', 'www.bing.com']);
-const isSearch = u => SEARCH_HOSTS.has(u.hostname) && u.searchParams.has('q');
+const SEARCH_HOSTS = new Set(['lite.duckduckgo.com', 'html.duckduckgo.com', 'www.mojeek.com', 'www.bing.com', 'www.google.com', 'search.yahoo.com']);
+const isSearch = u => SEARCH_HOSTS.has(u.hostname) && (u.searchParams.has('q') || u.searchParams.has('p'));
 const searchCache = new Map();   // url -> { t, status, out }: the same search twice in 5 minutes is instant
 function cacheGet(k) {
   const hit = searchCache.get(k);
@@ -181,7 +183,8 @@ function cachePut(k, status, out) {
   if (searchCache.size >= 300) searchCache.delete(searchCache.keys().next().value);
   searchCache.set(k, { t: Date.now(), status, out });
 }
-const WARM = { ddglite: 'https://lite.duckduckgo.com/lite/', ddg: 'https://html.duckduckgo.com/html/',
+const WARM = { fast: 'https://www.bing.com/', google: 'https://www.google.com/', yahoo: 'https://search.yahoo.com/',
+               ddglite: 'https://lite.duckduckgo.com/lite/', ddg: 'https://html.duckduckgo.com/html/',
                mojeek: 'https://www.mojeek.com/', bing: 'https://www.bing.com/' };
 const warmedAt = new Map();
 async function handleWarm(req, res, url) {   // open the connection early; the search reuses it
@@ -192,12 +195,141 @@ async function handleWarm(req, res, url) {   // open the connection early; the s
   try { await checkTarget(new URL(t)); const r = await fetch(t, { method: 'HEAD', headers: { 'user-agent': UA }, signal: AbortSignal.timeout(5000) }); await r.arrayBuffer(); } catch (e) {}
 }
 
+// Run tasks with staggered starts; resolve with the first success, cancel the rest.
+function firstGood(tasks, stagger, timeout) {
+  return new Promise(resolve => {
+    let left = tasks.length, done = false; const ctrls = [];
+    if (!left) return resolve(null);
+    tasks.forEach((task, i) => setTimeout(() => {
+      if (done) { if (--left === 0) resolve(null); return; }
+      const c = new AbortController(); ctrls.push(c);
+      const timer = setTimeout(() => c.abort(), timeout);
+      task(c.signal).then(v => {
+        clearTimeout(timer);
+        if (!done && v) { done = true; ctrls.forEach(x => x !== c && x.abort()); resolve(v); }
+      }).catch(() => clearTimeout(timer)).finally(() => { if (--left === 0 && !done) resolve(null); });
+    }, i * stagger));
+  });
+}
+function looksBlocked(u, status, html) {
+  if (isDDG(u.hostname)) return ddgBlocked(status, html);
+  if (/google\./.test(u.hostname)) return u.pathname.startsWith('/sorry') || /unusual traffic|recaptcha/i.test(html);
+  if (/bing\.com$/.test(u.hostname)) return /captcha|challenge/i.test(html) && !/b_algo/.test(html);
+  return status === 429 || status === 403;
+}
+
+// ---- "Fast" search: get plain results and show them on our own light page ----
+const ent = s => s.replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16)))
+  .replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d))
+  .replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const strip = s => ent(String(s || '').replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function bingLink(h) {      // Bing sometimes wraps links: /ck/a?...&u=a1<base64 of the real address>
+  try {
+    const u = new URL(ent(h), 'https://www.bing.com');
+    if (u.hostname.endsWith('bing.com') && u.pathname.startsWith('/ck/')) {
+      const v = (u.searchParams.get('u') || '').replace(/^a1/, '').replace(/-/g, '+').replace(/_/g, '/');
+      const real = Buffer.from(v, 'base64').toString('utf8');
+      if (/^https?:\/\//.test(real)) return real;
+    }
+    return u.href;
+  } catch (e) { return null; }
+}
+function parseBingHtml(html) {
+  const out = [];
+  for (const m of html.matchAll(/<li class="b_algo[^"]*"[^>]*>([\s\S]*?)(?=<li class="b_algo|<\/ol>)/g)) {
+    const a = /<h2[^>]*>[\s\S]*?<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/.exec(m[1]); if (!a) continue;
+    const link = bingLink(a[1]); if (!link || /bing\.com\//.test(link)) continue;
+    const p = /<p[^>]*>([\s\S]*?)<\/p>/.exec(m[1]) || /class="b_lineclamp[^"]*"[^>]*>([\s\S]*?)<\/div>/.exec(m[1]);
+    out.push({ title: strip(a[2]), link, snippet: p ? strip(p[1]) : '' });
+  }
+  return out;
+}
+function parseBingRss(xml) {
+  const out = [];
+  for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const g = t => { const x = new RegExp('<' + t + '>([\\s\\S]*?)</' + t + '>').exec(m[1]); return x ? x[1].replace(/^<!\[CDATA\[|\]\]>$/g, '') : ''; };
+    const link = ent(g('link')); if (!/^https?:\/\//.test(link)) continue;
+    out.push({ title: strip(g('title')), link, snippet: strip(g('description')) });
+  }
+  return out;
+}
+function parseDdgLite(html) {
+  const out = [], snips = [...html.matchAll(/class=['"]result-snippet['"][^>]*>([\s\S]*?)<\/td>/g)].map(m => strip(m[1]));
+  let i = 0;
+  for (const m of html.matchAll(/<a[^>]*href=["']([^"']+)["'][^>]*class=['"]result-link['"][^>]*>([\s\S]*?)<\/a>/g)) {
+    let link = ent(m[1]);
+    try { const u = new URL(link, 'https://lite.duckduckgo.com'); link = u.pathname.startsWith('/l/') ? (u.searchParams.get('uddg') || '') : u.href; } catch (e) { link = ''; }
+    const snippet = snips[i++] || '';
+    if (!/^https?:\/\//.test(link) || /duckduckgo\.com\/y\.js/.test(link)) continue;
+    out.push({ title: strip(m[2]), link, snippet });
+  }
+  return out;
+}
+async function getText(u, signal) {
+  await checkTarget(new URL(u));
+  const r = await fetch(u, { headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', 'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' }, signal });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.text();
+}
+async function fastResults(q, page) {
+  const key = 'fast:' + page + ':' + q;
+  const hit = cacheGet(key); if (hit) return hit.out;
+  const e = encodeURIComponent(q), first = (page - 1) * 10 + 1;
+  const sources = [
+    async sig => ({ from: 'Bing', list: parseBingRss(await getText('https://www.bing.com/search?format=rss&count=20&first=' + first + '&q=' + e, sig)) }),
+    async sig => ({ from: 'Bing', list: parseBingHtml(await getText('https://www.bing.com/search?first=' + first + '&q=' + e, sig)) }),
+  ];
+  // DuckDuckGo is only a backup: it joins if Bing hasn't answered within 10 seconds
+  if (page === 1) sources.push(async sig => {
+    await new Promise((ok, no) => { const t = setTimeout(ok, 10000); sig.addEventListener('abort', () => { clearTimeout(t); no(new Error('stop')); }); });
+    return { from: 'DuckDuckGo', list: parseDdgLite(await getText('https://lite.duckduckgo.com/lite/?q=' + e, sig)) };
+  });
+  const res = await firstGood(sources.map(f => async sig => { const r = await f(sig); return r.list.length ? r : null; }), 0, 20000);
+  if (res) cachePut(key, 200, res);
+  return res;
+}
+const FAST_PAGE = (q, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(q || 'Search')}</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f5f9ff;color:#14284d;font:16px/1.5 Inter,"Segoe UI",system-ui,sans-serif}
+main{max-width:740px;margin:0 auto;padding:18px 18px 60px}
+form{display:flex;gap:8px;margin-bottom:6px}
+input{flex:1;min-width:0;height:46px;padding:0 16px;border:2px solid #bcd2f0;border-radius:14px;background:#fff;color:#14284d;font:500 1rem inherit;font-family:inherit;outline:0}
+input:focus{border-color:#2f6fd1}
+button,.more{height:46px;padding:0 20px;border:0;border-radius:999px;background:#2559b0;color:#fff;font:600 .95rem Inter,"Segoe UI",system-ui,sans-serif;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.src{margin:0 0 6px;color:#7d8ca8;font-size:.8rem}
+.r{padding:14px 0;border-bottom:1px solid #dfe8f6}
+.r a{color:#1f5fbf;font-weight:600;font-size:1.08rem;text-decoration:none}
+.r a:hover{text-decoration:underline}.r a:visited{color:#6a3fa8}
+.u{color:#2a8a63;font-size:.82rem;word-break:break-all}
+.s{margin:3px 0 0;color:#2b3f63;font-size:.93rem}
+.none{padding:40px 0;color:#3d5a8a;text-align:center}
+.nav{margin-top:22px;display:flex;gap:10px}
+</style></head><body><main>
+<form action="/search" method="get"><input name="q" value="${esc(q)}" placeholder="Search the web" autocomplete="off" aria-label="Search"><button>Search</button></form>
+${body}</main></body></html>`;
+async function handleFast(req, res, url) {
+  const q = (url.searchParams.get('q') || '').trim().slice(0, 300);
+  const page = Math.max(1, Math.min(10, parseInt(url.searchParams.get('page'), 10) || 1));
+  if (!q) return sendText(req, res, 200, 'text/html; charset=utf-8', FAST_PAGE('', ''));
+  const r = await fastResults(q, page);
+  let body;
+  if (!r) body = '<p class="none">No results came back in time. Try again, or pick another engine from the menu.</p>';
+  else {
+    const host = l => { try { return new URL(l).hostname.replace(/^www\./, '') + new URL(l).pathname.replace(/\/$/, ''); } catch (e) { return l; } };
+    body = `<p class="src">Results from ${r.from}${page > 1 ? ' · page ' + page : ''}</p>` + r.list.map(x =>
+      `<div class="r"><a href="/go?url=${encodeURIComponent(x.link)}">${esc(x.title || x.link)}</a><div class="u">${esc(host(x.link))}</div>${x.snippet ? `<p class="s">${esc(x.snippet)}</p>` : ''}</div>`).join('') +
+      `<div class="nav">${page > 1 ? `<a class="more" href="/search?q=${encodeURIComponent(q)}&page=${page - 1}">Back</a>` : ''}${r.from === 'Bing' && page < 10 ? `<a class="more" href="/search?q=${encodeURIComponent(q)}&page=${page + 1}">More results</a>` : ''}</div>`;
+  }
+  sendText(req, res, 200, 'text/html; charset=utf-8', FAST_PAGE(q, body));
+}
+
 // ---- helpers ----
 const readBody = req => new Promise(res => { const c = []; req.on('data', d => c.push(d)); req.on('end', () => res(Buffer.concat(c))); });
 const page = (code, msg) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${code}</title>
 <body style="margin:0;min-height:100vh;display:grid;place-items:center;font-family:Inter,'Segoe UI',system-ui,sans-serif;background:linear-gradient(180deg,#f2f7ff,#cfe0f8);color:#15305e;padding:20px;box-sizing:border-box">
 <div style="max-width:440px;width:100%;background:#fff;border-radius:22px;padding:34px 28px 28px;text-align:center;box-shadow:0 10px 34px rgba(21,48,94,.22)">
-<div style="width:58px;height:58px;margin:0 auto 14px;border-radius:18px;display:grid;place-items:center;font-size:28px;color:#fff;background:#c8323f">&#9825;&#xFE0E;</div>
+<div style="width:58px;height:58px;margin:0 auto 14px;border-radius:18px;display:grid;place-items:center;font-size:28px;color:#fff;background:#2f6fd1;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 20.6c-.3 0-.6-.1-.8-.3C8.6 18.2 4 14.4 4 9.9 4 7.3 6 5.3 8.5 5.3c1.4 0 2.7.7 3.5 1.8.8-1.1 2.1-1.8 3.5-1.8C18 5.3 20 7.3 20 9.9c0 4.5-4.6 8.3-7.2 10.4-.2.2-.5.3-.8.3z" fill="#fff"/><path d="M7.4 8.6c.4-.9 1.2-1.4 2-1.5" stroke="#cfe0ff" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg></div>
 <h2 style="margin:0 0 8px;font-size:1.35rem">${code}</h2>
 <p style="margin:0 0 22px;line-height:1.5;color:#3d5a8a">${String(msg).replace(/[<&]/g, '')}</p>
 <a href="javascript:history.back()" style="display:inline-block;padding:11px 24px;border-radius:999px;background:#2559b0;color:#fff;font-weight:600;text-decoration:none">Go back</a>
@@ -234,22 +366,22 @@ async function handleGo(req, res, url) {
     const hit = cacheGet(target.href);
     if (hit) return sendText(req, res, hit.status, 'text/html; charset=utf-8', hit.out, extra);
   }
-  let r, u, html = null, failed = false;
-  try {
-    // a search gets 6 seconds; if DuckDuckGo is slow or down we move on instead of hanging
-    ({ r, u } = await fetchFollow(target, search ? { ...opts, signal: AbortSignal.timeout(6000) } : opts, getJar(sid)));
-    if (search) html = await r.text();
-  } catch (e) { if (!search || !isDDG(target.hostname)) throw e; failed = true; }
-  if (search && isDDG(target.hostname) && (failed || ddgBlocked(r.status, html))) {
-    for (const alt of searchFallbacks(target)) {          // DDG said no or was too slow: quietly use the next engine
-      try {
-        const au = new URL(alt);
-        const a = await fetchFollow(au, { method: 'GET', headers: { ...opts.headers, referer: au.origin + '/' }, signal: AbortSignal.timeout(7000) }, getJar(sid));
-        const t = await a.r.text();
-        if (a.r.ok && !(isDDG(a.u.hostname) && ddgBlocked(a.r.status, t))) { r = a.r; u = a.u; html = t; failed = false; break; }
-      } catch (e) { /* try the next one */ }
-    }
-    if (failed) throw new Error('The search engines did not answer in time. Try again in a moment.');
+  let r, u, html = null;
+  if (search) {
+    // try the chosen engine; if it hasn't answered well in 10 seconds, start the next one too. First good answer wins.
+    const tries = [target.href, ...searchFallbacks(target)];
+    const got = await firstGood(tries.map(h => async signal => {
+      const tu = new URL(h);
+      const a = await fetchFollow(tu, { ...opts, headers: { ...opts.headers, referer: tu.origin + '/' }, signal }, getJar(sid));
+      const t = await a.r.text();
+      if (!a.r.ok && a.r.status !== 202) throw new Error('HTTP ' + a.r.status);
+      if (looksBlocked(a.u, a.r.status, t)) throw new Error('blocked');
+      return { r: a.r, u: a.u, html: t };
+    }), 10000, 20000);
+    if (!got) throw new Error('No search engine answered in time. Try again in a moment, or switch the engine to "Fast".');
+    ({ r, u, html } = got);
+  } else {
+    ({ r, u } = await fetchFollow(target, opts, getJar(sid)));
   }
   const type = r.headers.get('content-type') || '';
   if (/text\/html/i.test(type)) {
@@ -257,7 +389,7 @@ async function handleGo(req, res, url) {
     let out = rewriteHtml(html, u.href);
     if (u.hostname === 'lite.duckduckgo.com') out = out.replace(/<\/head>/i, DDG_LITE_CSS + '</head>');
     const status = r.status === 202 ? 200 : r.status;
-    if (search && status === 200 && !(isDDG(u.hostname) && ddgBlocked(r.status, html))) cachePut(target.href, status, out);
+    if (search && status === 200) cachePut(target.href, status, out);
     sendText(req, res, status, 'text/html; charset=utf-8', out, extra);
   } else if (/text\/css/i.test(type)) {
     sendText(req, res, r.status, type, rewriteCss(await r.text(), u.href), extra);
@@ -268,6 +400,44 @@ async function handleRaw(req, res, url) {
   if (!RAW_HOSTS.has(target.hostname)) { res.writeHead(403); return res.end('Not allowed'); }
   const { r } = await fetchFollow(target, { method: 'GET', headers: { 'user-agent': UA } });
   sendStream(res, r, { 'cache-control': 'public, max-age=3600' });
+}
+
+// ---- /check: shows which sites this server can reach, and how fast ----
+const CHECKS = [
+  ['Bing (search)', 'https://www.bing.com/search?q=test'],
+  ['DDG Lite', 'https://lite.duckduckgo.com/lite/?q=test'],
+  ['Google', 'https://www.google.com/search?q=test'],
+  ['Wikipedia', 'https://en.wikipedia.org/wiki/Cat'],
+  ['Reddit (old)', 'https://old.reddit.com/'],
+  ['YouTube', 'https://www.youtube.com/'],
+  ['TikTok', 'https://www.tiktok.com/'],
+  ['Discord', 'https://discord.com/login'],
+  ['Instagram', 'https://www.instagram.com/'],
+  ['Spotify', 'https://open.spotify.com/'],
+  ['Twitch', 'https://www.twitch.tv/'],
+  ['Game library', 'https://cdn.jsdelivr.net/gh/gn-math/assets@main/zones.json']
+];
+async function handleCheck(req, res) {
+  const rows = await Promise.all(CHECKS.map(async ([name, u]) => {
+    const t0 = Date.now();
+    try {
+      await checkTarget(new URL(u));
+      const r = await fetch(u, { headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9' }, signal: AbortSignal.timeout(12000) });
+      const body = await r.text();
+      const ms = Date.now() - t0;
+      const blocked = looksBlocked(new URL(r.url || u), r.status, body);
+      return { name, ok: r.ok && !blocked, info: (blocked ? 'blocked / captcha' : 'HTTP ' + r.status) + ' · ' + Math.round(body.length / 1024) + ' KB', ms };
+    } catch (e) {
+      return { name, ok: false, info: e.name === 'TimeoutError' ? 'no answer in 12 s' : (e.cause && e.cause.code) || e.message, ms: Date.now() - t0 };
+    }
+  }));
+  const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Server check</title>
+<body style="margin:0;background:#f5f9ff;color:#14284d;font:15px/1.5 Inter,'Segoe UI',system-ui,sans-serif"><main style="max-width:620px;margin:0 auto;padding:24px 18px">
+<h2 style="margin:0 0 4px">Server check</h2><p style="margin:0 0 16px;color:#3d5a8a">What this server can reach right now. Green = works.</p>
+<table style="width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 10px rgba(21,48,94,.1)">
+${rows.map(r => `<tr style="border-top:1px solid #e3ecf8"><td style="padding:10px 14px;font-weight:600">${esc(r.name)}</td><td style="padding:10px 14px;color:${r.ok ? '#1f7a4d' : '#b42335'};font-weight:600">${r.ok ? 'works' : 'fails'}</td><td style="padding:10px 14px;color:#3d5a8a">${esc(r.info)}</td><td style="padding:10px 14px;text-align:right;color:#7d8ca8">${(r.ms / 1000).toFixed(1)} s</td></tr>`).join('')}
+</table></main></body>`;
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(html);
 }
 
 // ---- "Online: N" counter: each open page checks in every 30 seconds ----
@@ -322,6 +492,8 @@ http.createServer(async (req, res) => {
     if (url.pathname === '/icon') return await handleIcon(req, res, url);
     if (url.pathname === '/ping') return handlePing(req, res, url);
     if (url.pathname === '/warm') return handleWarm(req, res, url);
+    if (url.pathname === '/search') return await handleFast(req, res, url);
+    if (url.pathname === '/check') return await handleCheck(req, res);
     res.writeHead(404, { 'content-type': 'text/html' }); res.end(page('Not found', 'That page does not exist.'));
   } catch (e) {
     if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/html' });

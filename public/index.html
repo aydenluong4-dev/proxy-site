@@ -44,7 +44,9 @@ h1 .hh{position:absolute;color:#d9a21b;font:400 clamp(1.4rem,5vw,2.4rem)/1 syste
 /* sidebar */
 .side{position:fixed;left:0;top:0;bottom:0;width:var(--side);z-index:40;background:var(--chrome);border-right:1px solid #1c2a44;display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 0 12px;overflow-y:auto;scrollbar-width:none}
 .side::-webkit-scrollbar{display:none}
-.logo{width:40px;height:40px;margin-bottom:10px;flex:none;border:0;border-radius:11px;background:#c8323f;color:#fff;font-size:1.15rem;cursor:pointer}
+.logo{width:40px;height:40px;margin-bottom:10px;flex:none;border:0;border-radius:12px;background:#2f6fd1;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18),inset 0 0 0 1px rgba(255,255,255,.12);display:grid;place-items:center;cursor:pointer;padding:0;transition:background .15s}
+.logo:hover{background:#3b7ae0}
+.logo svg{display:block;margin-top:1px}
 .sbtn{width:38px;height:38px;flex:none;border-radius:50%;border:0;background:var(--ctl);color:#d6e2f5;display:grid;place-items:center;cursor:pointer;padding:0;transition:background .15s,color .15s}
 .sbtn:hover{background:var(--ctl2);color:#fff}
 .sbtn.on{background:var(--hot);color:#fff}
@@ -142,7 +144,7 @@ body.playing,body.browsing{overflow:hidden}
 body.playing .playbar{display:flex;position:fixed;left:var(--side);right:0;top:var(--hdr,92px);height:48px;align-items:center;gap:10px;padding:0 12px;background:#f2f7ff;border-bottom:1px solid #c8daf3;z-index:12}
 .playbar .btn{height:34px;font-size:.85rem}
 .playbar strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1rem}
-body.playing #gframe{display:block;position:fixed;left:var(--side);right:0;top:calc(var(--hdr,92px) + 48px);width:calc(100% - var(--side));height:calc(100vh - var(--hdr,92px) - 48px);height:calc(100dvh - var(--hdr,92px) - 48px);border:0;background:#fff;z-index:11}
+body.playing #gframe{display:block;position:fixed;left:var(--side);right:0;top:calc(var(--hdr,92px) + 48px);width:calc(100% - var(--side));height:calc(100vh - var(--hdr,92px) - 48px);height:calc(100dvh - var(--hdr,92px) - 48px);border:0;background:#000;z-index:11}
 body.playing #listview{display:none}
 #results{position:fixed;left:var(--side);right:0;top:var(--hdr,92px);bottom:0;z-index:11;background:#fff}
 #sframe{width:100%;height:100%;border:0;display:block;background:#fff}
@@ -221,7 +223,7 @@ body:not([data-view=home]) .scene,body.browsing .scene,body.playing .scene{displ
 <div class="hearts" id="hearts" aria-hidden="true"></div>
 
 <aside class="side" aria-label="Sidebar">
-  <button class="logo" id="logo" type="button" aria-label="Home">&#9829;&#xFE0E;</button>
+  <button class="logo" id="logo" type="button" aria-label="Home"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 20.6c-.3 0-.6-.1-.8-.3C8.6 18.2 4 14.4 4 9.9 4 7.3 6 5.3 8.5 5.3c1.4 0 2.7.7 3.5 1.8.8-1.1 2.1-1.8 3.5-1.8C18 5.3 20 7.3 20 9.9c0 4.5-4.6 8.3-7.2 10.4-.2.2-.5.3-.8.3z" fill="#fff"/><path d="M7.4 8.6c.4-.9 1.2-1.4 2-1.5" stroke="#cfe0ff" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg></button>
   <button class="sbtn" data-view="home" id="s-home" type="button" title="Home" aria-label="Home"><svg class="ic" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg></button>
   <button class="sbtn" data-view="games" id="s-games" type="button" title="Games" aria-label="Games"><svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="3"/><path d="M7 10.5v3M5.5 12h3"/><path d="M15.5 11h.01M17.5 13h.01" stroke-width="2.6"/></svg></button>
   <button class="sbtn" data-view="apps" id="s-apps" type="button" title="Apps" aria-label="Apps"><svg class="ic" viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="6" height="6" rx="1.5"/><rect x="13.5" y="4.5" width="6" height="6" rx="1.5"/><rect x="4.5" y="13.5" width="6" height="6" rx="1.5"/><rect x="13.5" y="13.5" width="6" height="6" rx="1.5"/></svg></button>
@@ -239,7 +241,7 @@ body:not([data-view=home]) .scene,body.browsing .scene,body.playing .scene{displ
     <button class="nb" type="button" id="nfwd" aria-label="Forward" title="Forward"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     <button class="nb" type="button" id="nreload" aria-label="Reload" title="Reload"><svg class="ic" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/></svg></button>
     <button class="nb" type="button" id="nhome" aria-label="Home" title="Home"><svg class="ic" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg></button>
-    <select class="eng" id="eng" aria-label="Search engine" title="Search engine"><option value="ddglite">DDG Lite</option><option value="ddg">DuckDuckGo</option><option value="mojeek">Mojeek</option><option value="bing">Bing</option></select>
+    <select class="eng" id="eng" aria-label="Search engine" title="Search engine"><option value="fast">Bing</option><option value="bing">Bing (full)</option><option value="google">Google</option><option value="yahoo">Yahoo</option><option value="ddglite">DDG Lite</option><option value="ddg">DuckDuckGo</option><option value="mojeek">Mojeek</option></select>
     <div class="addr">
       <svg class="ic" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
       <input id="q" type="text" placeholder="Search or enter a link" aria-label="Search or enter a link" autocomplete="off" spellcheck="false">
@@ -322,15 +324,18 @@ const LOCAL_GAMES = [
 ];
 const PAGE_SIZE = 60;
 
-// Search engines. DDG Lite is the main one: it's a tiny page with no scripts, so it's the
-// fastest through the proxy (the server also restyles it dark to match this site).
+// Search engines. "Bing" (fast) is the main one: your server fetches Bing's results and shows them
+// on a plain page, which is much quicker than loading Bing's full site through the proxy.
 const ENGINES = {
+  fast:    q => location.origin + "/search?q=" + encodeURIComponent(q),
+  bing:    q => "https://www.bing.com/search?q=" + encodeURIComponent(q),
+  google:  q => "https://www.google.com/search?q=" + encodeURIComponent(q),
+  yahoo:   q => "https://search.yahoo.com/search?p=" + encodeURIComponent(q),
   ddglite: q => "https://lite.duckduckgo.com/lite/?q=" + encodeURIComponent(q),
   ddg:     q => "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(q),
-  mojeek:  q => "https://www.mojeek.com/search?q=" + encodeURIComponent(q),
-  bing:    q => "https://www.bing.com/search?q=" + encodeURIComponent(q)
+  mojeek:  q => "https://www.mojeek.com/search?q=" + encodeURIComponent(q)
 };
-const DEFAULT_ENGINE = "ddglite";
+const DEFAULT_ENGINE = "fast";
 
 // Apps: [name, link, color, letter, domain for the icon]
 const SITES = [
@@ -341,7 +346,7 @@ const SITES = [
   ["Spotify","https://open.spotify.com","#1db954","S","spotify.com"],
   ["YouTube","https://www.youtube.com","#ff2d2d","Y","youtube.com"],
   ["Instagram","https://www.instagram.com","#e1306c","I","instagram.com"],
-  ["Reddit","https://www.reddit.com","#ff4500","R","reddit.com"],
+  ["Reddit","https://old.reddit.com","#ff4500","R","reddit.com"],
   ["Twitch","https://www.twitch.tv","#9146ff","Tw","twitch.tv"],
   ["Wikipedia","https://www.wikipedia.org","#555555","W","wikipedia.org"],
   ["Google","https://www.google.com","#4285f4","G","google.com"]
@@ -554,7 +559,9 @@ function openTarget(target){
   setTab(host ? host.replace(/^www\./, "") : "Loading...", host);
   setAddr(target); setLoading(true);
   $("q").blur(); $("hq").blur();
-  $("sframe").src = "/go?url=" + encodeURIComponent(target);
+  const own = target.indexOf(location.origin + "/search?") === 0;
+  if (own) setTab((new URL(target).searchParams.get("q") || "Search") + " - Search", "bing.com");
+  $("sframe").src = own ? target.slice(location.origin.length) : "/go?url=" + encodeURIComponent(target);
 }
 // Shown when this page was opened without server.js running behind it, so nothing can load.
 let toastTimer = null;
@@ -581,6 +588,10 @@ $("sframe").addEventListener("load", () => {
   if (!browsing()) return;
   try {
     const w = $("sframe").contentWindow;
+    if (w.location.pathname === "/search") {
+      const q = new URL(w.location.href).searchParams.get("q") || "";
+      setAddr(location.origin + "/search?q=" + encodeURIComponent(q)); setTab((q || "Search") + " - Search", "bing.com");
+    }
     const u = new URL(w.location.href).searchParams.get("url");
     if (u) {
       const host = new URL(u).hostname;
@@ -606,10 +617,10 @@ $("nreload").onclick = () => {
 function setEngine(k){
   if (!ENGINES[k]) k = DEFAULT_ENGINE;
   $("eng").value = k;
-  try { localStorage.setItem("engine3", k); } catch (e) {}
+  try { localStorage.setItem("engine4", k); } catch (e) {}
 }
 $("eng").addEventListener("change", () => setEngine($("eng").value));
-let savedEngine = DEFAULT_ENGINE; try { savedEngine = localStorage.getItem("engine3") || DEFAULT_ENGINE; } catch (e) {}
+let savedEngine = DEFAULT_ENGINE; try { savedEngine = localStorage.getItem("engine4") || DEFAULT_ENGINE; } catch (e) {}
 setEngine(savedEngine);
 
 // ---- sidebar and apps page ----
@@ -732,12 +743,41 @@ async function play(z){
       txt = await r.text();
     }
     if (lastGame !== z || !playing()) return;
-    f.onload = () => { try { f.focus(); } catch (e) {} };
+    f.onload = () => { try { f.focus(); } catch (e) {} fitSoon(); };
     f.srcdoc = z.local ? viaCdn(txt) : txt;
   } catch (e) {
     f.srcdoc = msgPage("This game could not be loaded (" + String((e && e.message) || e) + "). Go back and try another one.");
   }
 }
+// Many games are built at a fixed size (like 800x400). Scale them up to fill the game area, centered.
+function fitGame(){
+  const f = $("gframe"); if (!playing()) return;
+  let d; try { d = f.contentDocument; } catch (e) { return; }
+  if (!d || !d.documentElement || !d.body) return;
+  const html = d.documentElement;
+  html.style.transform = "";                                   // measure at normal size
+  const W = f.clientWidth, H = f.clientHeight;
+  let best = null, area = 0;
+  d.querySelectorAll("canvas, iframe, embed, object, video, #unity-container, #gameContainer, #game, #game-container").forEach(el => {
+    const r = el.getBoundingClientRect(), a = r.width * r.height;
+    if (r.width > 40 && r.height > 40 && a > area) { area = a; best = r; }
+  });
+  if (!best) return;
+  // only scale games that are clearly smaller than the space; games that already resize themselves are left alone
+  if (best.width > W * 0.92 || best.height > H * 0.92) return;
+  const s = Math.min(W / best.width, H / best.height);
+  if (s < 1.08) return;
+  const dx = (W - best.width * s) / 2 - best.left * s, dy = (H - best.height * s) / 2 - best.top * s;
+  html.style.transformOrigin = "0 0";
+  html.style.transform = "translate(" + dx + "px," + dy + "px) scale(" + s + ")";
+  html.style.overflow = "hidden"; html.style.background = "#000";
+  if (d.body) { d.body.style.overflow = "hidden"; d.body.style.background = "#000"; }
+}
+let fitTimers = [];
+function fitSoon(){ fitTimers.forEach(clearTimeout); fitTimers = [0, 400, 1200, 3000, 6000].map(ms => setTimeout(fitGame, ms)); }
+window.addEventListener("resize", () => { if (playing()) fitSoon(); });
+document.addEventListener("fullscreenchange", () => { if (playing()) fitSoon(); });
+
 function closeGame(){
   if (!playing()) return;
   document.body.classList.remove("playing");
