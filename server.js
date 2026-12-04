@@ -3,6 +3,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const dns = require('dns').promises, net = require('net');
 const { Readable } = require('stream');
 const crypto = require('crypto');
+const zlib = require('zlib');
 
 const PORT = process.env.PORT || 8080;
 const ACCESS_CODE = process.env.ACCESS_CODE || '';          // optional: require a code to use the site
@@ -77,10 +78,17 @@ function storeCookies(jar, host, r) {
 
 // ---- rewriting ----
 const SKIP = /^(#|data:|blob:|javascript:|mailto:|tel:|about:)/i;
+function unwrap(u) {   // DuckDuckGo result links go through a redirect page; skip it
+  if (/(^|\.)duckduckgo\.com$/.test(u.hostname) && u.pathname.startsWith('/l/')) {
+    const d = u.searchParams.get('uddg');
+    if (d && /^https?:\/\//i.test(d)) return d;
+  }
+  return u.href;
+}
 const P = (v, base) => {
   const t = (v || '').trim();
   if (!t || SKIP.test(t)) return v;
-  try { return '/go?url=' + encodeURIComponent(new URL(t, base).href); } catch { return v; }
+  try { return '/go?url=' + encodeURIComponent(unwrap(new URL(t, base))); } catch { return v; }
 };
 const unesc = s => s.replace(/&amp;/g, '&');
 function rewriteCss(css, base) {
@@ -112,9 +120,62 @@ function rewriteHtml(html, base) {
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + inject) : inject + html;
 }
 
+// ---- DuckDuckGo Lite: the main search engine ----
+// Restyle its plain results page to match the site, and hide ads.
+const DDG_LITE_CSS = `<style id="gf-lite">
+html{background:#fff8fa}
+body{max-width:760px;margin:0 auto!important;padding:20px 18px 70px!important;background:#fff8fa!important;color:#3b1424!important;font:16px/1.5 Nunito,"Segoe UI",system-ui,sans-serif!important}
+table{border-collapse:collapse!important;width:100%!important;border:0!important}
+td{padding:1px 4px!important;vertical-align:top}
+tr:has(.result-link) td{padding-top:18px!important}
+td[valign=top]:not(.result-snippet){color:#d79ab0;width:1.8em;font-size:.85rem;font-weight:700}
+a{color:#c2185b}
+a.result-link{font-size:1.1rem;font-weight:800;color:#c2185b!important;text-decoration:none}
+a.result-link:hover{text-decoration:underline}
+a.result-link:visited{color:#8e3a8a!important}
+.result-snippet{color:#4d2b38!important;font-size:.93rem;line-height:1.5}
+.result-snippet b{color:#3b1424}
+.link-text{color:#2a8a63!important;font-size:.82rem;word-break:break-all}
+.timestamp{color:#a07a88;font-size:.8rem}
+tr.result-sponsored,.result-sponsored{display:none!important}
+input.query,input[name=q]{box-sizing:border-box;width:min(560px,100%);height:46px;padding:0 16px;border:2px solid #f3bfd0!important;border-radius:14px;background:#fff;color:#3b1424;font:700 1rem Nunito,system-ui,sans-serif;outline:0;box-shadow:0 3px 12px rgba(232,69,107,.12)}
+input.query:focus,input[name=q]:focus{border-color:#ee5f8c!important;box-shadow:0 0 0 4px rgba(238,95,140,.2)}
+input[type=submit],.navbutton,button{height:40px;padding:0 18px;margin:4px 2px;border:0!important;border-radius:999px;background:#e8456b!important;color:#fff!important;font:800 .9rem Nunito,system-ui,sans-serif;cursor:pointer}
+input[type=submit]:hover,.navbutton:hover{background:#d93a60!important}
+select{height:32px;margin:6px 4px 0 0;padding:0 8px;border:1px solid #f3bfd0;border-radius:9px;background:#fff;color:#3b1424;font:700 .82rem Nunito,system-ui,sans-serif}
+.extra,.filters{margin-top:6px}
+hr{border:0;border-top:1px solid #f6d3df}
+.next_form,.prev_form{display:inline-block;margin-top:20px}
+</style>`;
+const isDDG = h => /(^|\.)duckduckgo\.com$/.test(h);
+const ddgBlocked = (status, html) => status === 202 || status === 403 || status === 418 ||
+  /anomaly-modal|bots use DuckDuckGo too|challenge-form|unusual traffic/i.test(html);
+// If DuckDuckGo refuses a search from this server, try these instead, in order.
+function searchFallbacks(u) {
+  const q = u.searchParams.get('q'); if (!q) return [];
+  const e = encodeURIComponent(q);
+  return ['https://html.duckduckgo.com/html/?q=' + e, 'https://www.mojeek.com/search?q=' + e]
+    .filter(x => new URL(x).hostname !== u.hostname);
+}
+
 // ---- helpers ----
 const readBody = req => new Promise(res => { const c = []; req.on('data', d => c.push(d)); req.on('end', () => res(Buffer.concat(c))); });
-const page = (code, msg) => `<!doctype html><meta charset="utf-8"><body style="font-family:system-ui;color:#7a1f3d;background:#fff1f5;text-align:center;padding:18vh 20px 0"><h2>${code}</h2><p>${String(msg).replace(/[<&]/g, '')}</p></body>`;
+const page = (code, msg) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${code}</title>
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;font-family:Nunito,'Segoe UI',system-ui,sans-serif;background:linear-gradient(180deg,#fff1f5,#ffc9d8);color:#7a1f3d;padding:20px;box-sizing:border-box">
+<div style="max-width:440px;width:100%;background:#fff;border-radius:22px;padding:34px 28px 28px;text-align:center;box-shadow:0 10px 34px rgba(232,69,107,.22)">
+<div style="width:58px;height:58px;margin:0 auto 14px;border-radius:18px;display:grid;place-items:center;font-size:28px;color:#fff;background:linear-gradient(135deg,#ee5f8c,#ff9a7a)">&#9825;&#xFE0E;</div>
+<h2 style="margin:0 0 8px;font-size:1.35rem">${code}</h2>
+<p style="margin:0 0 22px;line-height:1.5;color:#a0496a">${String(msg).replace(/[<&]/g, '')}</p>
+<a href="javascript:history.back()" style="display:inline-block;padding:11px 24px;border-radius:999px;background:#e8456b;color:#fff;font-weight:800;text-decoration:none">Go back</a>
+</div></body></html>`;
+function sendText(req, res, status, type, body, extra = {}) {
+  const h = { 'content-type': type, ...extra };
+  if (/\bgzip\b/.test(req.headers['accept-encoding'] || '') && body.length > 1024) {
+    h['content-encoding'] = 'gzip'; h['vary'] = 'Accept-Encoding';
+    body = zlib.gzipSync(body, { level: 5 });
+  }
+  res.writeHead(status, h); res.end(body);
+}
 function sendStream(res, r, extra = {}) {
   const h = { 'content-type': r.headers.get('content-type') || 'application/octet-stream', ...extra };
   res.writeHead(r.status, h);
@@ -125,17 +186,33 @@ async function handleGo(req, res, url) {
   const target = new URL(url.searchParams.get('url') || '');
   const opts = { method: req.method === 'POST' ? 'POST' : 'GET',
     headers: { 'user-agent': UA, 'accept': req.headers.accept || '*/*', 'accept-language': 'en-US,en;q=0.9' } };
-  if (opts.method === 'POST') { opts.body = await readBody(req); if (req.headers['content-type']) opts.headers['content-type'] = req.headers['content-type']; }
+  if (opts.method === 'POST') {
+    opts.body = await readBody(req);
+    if (req.headers['content-type']) opts.headers['content-type'] = req.headers['content-type'];
+    opts.headers.origin = target.origin;            // many forms (like DDG Lite's "Next page") check these
+    opts.headers.referer = target.origin + '/';
+  } else if (isDDG(target.hostname)) opts.headers.referer = target.origin + '/';
   const m = /(?:^|;\s*)sid=([a-f0-9-]{36})/.exec(req.headers.cookie || '');
   const sid = m ? m[1] : crypto.randomUUID();
   const extra = m ? {} : { 'set-cookie': 'sid=' + sid + '; Path=/; HttpOnly; SameSite=Lax' };
-  const { r, u } = await fetchFollow(target, opts, getJar(sid));
-  const type = r.headers.get('content-type') || '';
+  let { r, u } = await fetchFollow(target, opts, getJar(sid));
+  let type = r.headers.get('content-type') || '';
   if (/text\/html/i.test(type)) {
-    const out = rewriteHtml(await r.text(), u.href);
-    res.writeHead(r.status, { 'content-type': 'text/html; charset=utf-8', ...extra }); res.end(out);
+    let html = await r.text();
+    if (isDDG(u.hostname) && opts.method === 'GET' && ddgBlocked(r.status, html)) {
+      for (const alt of searchFallbacks(target)) {          // DDG said no: quietly use the next engine
+        try {
+          const a = await fetchFollow(new URL(alt), { method: 'GET', headers: { ...opts.headers, referer: new URL(alt).origin + '/' } }, getJar(sid));
+          const t = await a.r.text();
+          if (a.r.ok && !(isDDG(a.u.hostname) && ddgBlocked(a.r.status, t))) { r = a.r; u = a.u; html = t; break; }
+        } catch (e) { /* try the next one */ }
+      }
+    }
+    let out = rewriteHtml(html, u.href);
+    if (u.hostname === 'lite.duckduckgo.com') out = out.replace(/<\/head>/i, DDG_LITE_CSS + '</head>');
+    sendText(req, res, r.status === 202 ? 200 : r.status, 'text/html; charset=utf-8', out, extra);
   } else if (/text\/css/i.test(type)) {
-    res.writeHead(r.status, { 'content-type': type, ...extra }); res.end(rewriteCss(await r.text(), u.href));
+    sendText(req, res, r.status, type, rewriteCss(await r.text(), u.href), extra);
   } else sendStream(res, r, extra);
 }
 async function handleRaw(req, res, url) {
@@ -143,6 +220,16 @@ async function handleRaw(req, res, url) {
   if (!RAW_HOSTS.has(target.hostname)) { res.writeHead(403); return res.end('Not allowed'); }
   const { r } = await fetchFollow(target, { method: 'GET', headers: { 'user-agent': UA } });
   sendStream(res, r, { 'cache-control': 'public, max-age=3600' });
+}
+
+// ---- "Online: N" counter: each open page checks in every 30 seconds ----
+const seen = new Map();   // visitor id -> last check-in time
+function handlePing(req, res, url) {
+  const id = url.searchParams.get('id') || '', now = Date.now();
+  if (/^[a-z0-9]{8,40}$/.test(id) && (seen.has(id) || seen.size < 20000)) seen.set(id, now);
+  for (const [k, t] of seen) if (now - t > 75e3) seen.delete(k);
+  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(JSON.stringify({ online: Math.max(1, seen.size) }));
 }
 
 async function handleIcon(req, res, url) {
@@ -174,7 +261,7 @@ http.createServer(async (req, res) => {
     }
     if (url.pathname === '/' || url.pathname === '/index.html') {
       const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8').replace('window.PROXY_MODE=false', 'window.PROXY_MODE=true').replace('window.CDN_VIA_PROXY=false', 'window.CDN_VIA_PROXY=true');
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(html);
+      return sendText(req, res, 200, 'text/html; charset=utf-8', html);
     }
     if (url.pathname.startsWith('/g/')) {            // games you host yourself (public/games/*.html)
       const name = url.pathname.slice(3), file = path.join(__dirname, 'public', 'games', name);
@@ -185,6 +272,7 @@ http.createServer(async (req, res) => {
     if (url.pathname === '/go') return await handleGo(req, res, url);
     if (url.pathname === '/raw') return await handleRaw(req, res, url);
     if (url.pathname === '/icon') return await handleIcon(req, res, url);
+    if (url.pathname === '/ping') return handlePing(req, res, url);
     res.writeHead(404, { 'content-type': 'text/html' }); res.end(page('Not found', 'That page does not exist.'));
   } catch (e) {
     if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/html' });
