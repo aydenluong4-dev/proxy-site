@@ -193,7 +193,7 @@ body.playing .playbar{background:#0f1a2d;border-bottom-color:#1c2a44;color:#e3ec
 .lights{filter:brightness(1.05)}
 
 /* ===== winter scene at the bottom of the home page ===== */
-.scene{position:fixed;left:var(--side);right:0;bottom:0;width:calc(100% - var(--side));height:clamp(140px,27vh,250px);z-index:0;pointer-events:none;display:block}
+.scene{position:fixed;left:var(--side);right:0;bottom:0;width:calc(100% - var(--side));height:clamp(160px,30vh,290px);overflow:visible;z-index:0;pointer-events:none;display:block}
 body:not([data-view=home]) .scene,body.browsing .scene,body.playing .scene{display:none}
 .hero{padding-bottom:calc(clamp(140px,27vh,250px) * .92)}
 @media (max-height:820px){.title-art{width:clamp(170px,36vh,300px)}.hero h1{margin:4px 0 12px}}
@@ -455,9 +455,10 @@ const iconSrc = d => PROXY_MODE ? "/icon?d=" + encodeURIComponent(d) : "https://
   const sc = $("scene"); if (!sc) return;
   function fit(){
     const r = sc.getBoundingClientRect(); if (!r.width || !r.height) return;
-    const w = Math.max(420, 260 * r.width / r.height);
+    const TOP = 56, H = 260 + TOP;   // extra sky above so the star's glow never gets clipped
+    const w = Math.max(420, H * r.width / r.height);
     const cx = w < 1100 ? 800 + Math.min(360, (1100 - w) * 0.6) : 800;   // on phones lean toward the tree
-    sc.setAttribute("viewBox", (cx - w / 2).toFixed(1) + " 0 " + w.toFixed(1) + " 260");
+    sc.setAttribute("viewBox", (cx - w / 2).toFixed(1) + " " + (-TOP) + " " + w.toFixed(1) + " " + H);
   }
   fit(); addEventListener("resize", fit);
   new MutationObserver(fit).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
