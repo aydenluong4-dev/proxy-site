@@ -209,9 +209,26 @@ body:not([data-view=home]) .scene,body.browsing .scene,body.playing .scene{displ
 @keyframes glow{0%,100%{opacity:.75;transform:scale(1)}50%{opacity:1;transform:scale(1.15)}}
 @keyframes warmth{0%,100%{opacity:1}50%{opacity:.82}}
 @media (max-height:620px){.scene{height:110px}.hero{padding-bottom:100px}}
+
+/* ===== app shortcuts in the sidebar ===== */
+.app{position:relative;width:38px;height:38px;flex:none;border:0;padding:0;border-radius:11px;background:transparent;cursor:pointer;display:grid;place-items:center;transition:transform .12s}
+.app .ico{width:32px;height:32px;border-radius:9px;overflow:hidden;display:grid;place-items:center;background:var(--c);color:#fff;font:700 .78rem Inter,system-ui,sans-serif;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 2px 6px rgba(0,0,0,.35)}
+.app .ico img{width:100%;height:100%;object-fit:cover;display:block}
+.app .ico.small img{width:22px;height:22px;object-fit:contain}
+.app .ico.small{background:#fff}
+.app:hover{transform:translateY(-1px)}
+.app.on::before{content:"";position:absolute;left:-7px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:#7fb0ff}
+.app .tip{position:absolute;left:46px;top:50%;transform:translateY(-50%);padding:5px 10px;border-radius:8px;background:#0f1a2d;border:1px solid #26375a;color:#e3ecff;font:600 .8rem Inter,system-ui,sans-serif;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:50}
+.app:hover .tip,.app:focus-visible .tip{opacity:1}
+.side{overflow:visible}
 </style>
 </head>
 <body>
+<script>
+// If this page ends up inside its own browser frame (for example after "Go back"), send the outer page home instead.
+(function(){ try { if (window.top !== window.self && window.parent.goHome && window.parent.location.origin === location.origin) {
+  window.parent.goHome(); document.documentElement.innerHTML = ""; window.stop && window.stop(); throw "nested"; } } catch (e) { if (e === "nested") throw e; } })();
+</script>
 <canvas id="sky" aria-hidden="true"></canvas>
 <div class="twinkle" id="twinkle" aria-hidden="true"></div>
 <svg class="scene" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet" id="scene" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -226,7 +243,6 @@ body:not([data-view=home]) .scene,body.browsing .scene,body.playing .scene{displ
   <button class="logo" id="logo" type="button" aria-label="Home"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 20.6c-.3 0-.6-.1-.8-.3C8.6 18.2 4 14.4 4 9.9 4 7.3 6 5.3 8.5 5.3c1.4 0 2.7.7 3.5 1.8.8-1.1 2.1-1.8 3.5-1.8C18 5.3 20 7.3 20 9.9c0 4.5-4.6 8.3-7.2 10.4-.2.2-.5.3-.8.3z" fill="#fff"/><path d="M7.4 8.6c.4-.9 1.2-1.4 2-1.5" stroke="#cfe0ff" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg></button>
   <button class="sbtn" data-view="home" id="s-home" type="button" title="Home" aria-label="Home"><svg class="ic" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg></button>
   <button class="sbtn" data-view="games" id="s-games" type="button" title="Games" aria-label="Games"><svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="3"/><path d="M7 10.5v3M5.5 12h3"/><path d="M15.5 11h.01M17.5 13h.01" stroke-width="2.6"/></svg></button>
-  <button class="sbtn" data-view="apps" id="s-apps" type="button" title="Apps" aria-label="Apps"><svg class="ic" viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="6" height="6" rx="1.5"/><rect x="13.5" y="4.5" width="6" height="6" rx="1.5"/><rect x="4.5" y="13.5" width="6" height="6" rx="1.5"/><rect x="13.5" y="13.5" width="6" height="6" rx="1.5"/></svg></button>
   <div class="sdiv"></div>
   <div id="sapps" style="display:contents"></div>
 </aside>
@@ -268,16 +284,10 @@ body:not([data-view=home]) .scene,body.browsing .scene,body.playing .scene{displ
     </form>
     <div class="quick">
       <button class="qb" id="qgames" type="button" title="Games" aria-label="Games"><svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="3"/><path d="M7 10.5v3M5.5 12h3"/><path d="M15.5 11h.01M17.5 13h.01" stroke-width="2.6"/></svg></button>
-      <button class="qb" id="qapps" type="button" title="Apps" aria-label="Apps"><svg class="ic" viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="6" height="6" rx="1.5"/><rect x="13.5" y="4.5" width="6" height="6" rx="1.5"/><rect x="4.5" y="13.5" width="6" height="6" rx="1.5"/><rect x="13.5" y="13.5" width="6" height="6" rx="1.5"/></svg></button>
       <button class="qb" id="qrand" type="button" title="Random game" aria-label="Random game"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01" stroke-width="2.8"/></svg></button>
     </div>
     <p class="tagline">ayden is actually the best</p>
     <p class="note" id="snote"></p>
-  </section>
-
-  <section id="p-apps" class="page" hidden>
-    <div class="phead"><h2>Apps</h2></div>
-    <div class="tiles" id="tiles"></div>
   </section>
 
   <section id="p-games" hidden>
@@ -337,20 +347,6 @@ const ENGINES = {
 };
 const DEFAULT_ENGINE = "fast";
 
-// Apps: [name, link, color, letter, domain for the icon]
-const SITES = [
-  ["Games",null,"#2f6fd1","♥︎",null],
-  ["Harbor Run",null,"#1a2150","H",null],
-  ["TikTok","https://www.tiktok.com","#111111","T","tiktok.com"],
-  ["Discord","https://discord.com/login","#5865f2","D","discord.com"],
-  ["Spotify","https://open.spotify.com","#1db954","S","spotify.com"],
-  ["YouTube","https://www.youtube.com","#ff2d2d","Y","youtube.com"],
-  ["Instagram","https://www.instagram.com","#e1306c","I","instagram.com"],
-  ["Reddit","https://old.reddit.com","#ff4500","R","reddit.com"],
-  ["Twitch","https://www.twitch.tv","#9146ff","Tw","twitch.tv"],
-  ["Wikipedia","https://www.wikipedia.org","#555555","W","wikipedia.org"],
-  ["Google","https://www.google.com","#4285f4","G","google.com"]
-];
 /* ====================== */
 
 const $ = id => document.getElementById(id);
@@ -485,20 +481,6 @@ const iconSrc = d => PROXY_MODE ? "/icon?d=" + encodeURIComponent(d) : "https://
   }
 })();
 
-const LOGOS = {'Harbor Run': '<rect width="48" height="48" fill="#1a2150"/><rect y="22" width="48" height="10" fill="#ff7a3c" opacity=".55"/><circle cx="36" cy="11" r="5" fill="#ffe9c7"/><rect y="31" width="48" height="17" fill="#070b14"/><rect y="31" width="48" height="1.5" fill="#35e0d0" opacity=".7"/><path d="M10 29h22l5-5h-7v-6h-7v6H10z" fill="#ff7a3c"/><rect x="18" y="13" width="6" height="4" fill="#eaf1ff"/><path d="M20 17v7" stroke="#eaf1ff" stroke-width="1.5"/>', "Games": "<rect width=\"48\" height=\"48\" fill=\"#2f6fd1\"/><path d=\"M24 37S13 30.2 13 22c0-4 3-6.5 6-6.5 2.3 0 4 1.2 5 3 1-1.8 2.7-3 5-3 3 0 6 2.5 6 6.5 0 8.2-11 15-11 15z\" fill=\"#fff\"/>", "TikTok": "<rect width=\"48\" height=\"48\" fill=\"#000\"/><g fill=\"none\" stroke-width=\"4.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><g stroke=\"#25f4ee\" transform=\"translate(-1.6,-1.2)\"><path d=\"M28 11v18.5a6 6 0 1 1-6-6\"/><path d=\"M28 11c.5 4 3.500 6.500 8 7\"/></g><g stroke=\"#fe2c55\" transform=\"translate(1.6,1.2)\"><path d=\"M28 11v18.5a6 6 0 1 1-6-6\"/><path d=\"M28 11c.5 4 3.500 6.500 8 7\"/></g><g stroke=\"#fff\"><path d=\"M28 11v18.5a6 6 0 1 1-6-6\"/><path d=\"M28 11c.5 4 3.500 6.500 8 7\"/></g></g>", "Discord": "<rect width=\"48\" height=\"48\" fill=\"#5865f2\"/><path d=\"M10 33c0-6 1-11 4-16 3-2 6-3 6-3l1 2h6l1-2s3 1 6 3c3 5 4 10 4 16 0 2-8 5-14 5s-14-3-14-5z\" fill=\"#fff\"/><circle cx=\"19\" cy=\"27\" r=\"3.2\" fill=\"#5865f2\"/><circle cx=\"29\" cy=\"27\" r=\"3.2\" fill=\"#5865f2\"/>", "Spotify": "<rect width=\"48\" height=\"48\" fill=\"#121212\"/><circle cx=\"24\" cy=\"24\" r=\"16\" fill=\"#1db954\"/><g fill=\"none\" stroke=\"#121212\" stroke-linecap=\"round\"><path d=\"M15 19.5c6.500-2 14-1.400 19.500 1.800\" stroke-width=\"3\"/><path d=\"M16.500 25.500c5.500-1.500 11.500-1 16 1.600\" stroke-width=\"2.600\"/><path d=\"M17.500 30.500c4.500-1.100 9-.7 12.500 1.300\" stroke-width=\"2.200\"/></g>", "YouTube": "<rect width=\"48\" height=\"48\" fill=\"#fff\"/><rect x=\"5\" y=\"12\" width=\"38\" height=\"24\" rx=\"7\" fill=\"#ff0000\"/><path d=\"M20 18.500v11l10-5.500z\" fill=\"#fff\"/>", "Instagram": "<defs><linearGradient id=\"ig\" x1=\"0\" y1=\"1\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#feda75\"/><stop offset=\".3\" stop-color=\"#fa7e1e\"/><stop offset=\".55\" stop-color=\"#d62976\"/><stop offset=\".8\" stop-color=\"#962fbf\"/><stop offset=\"1\" stop-color=\"#4f5bd5\"/></linearGradient></defs><rect width=\"48\" height=\"48\" fill=\"url(#ig)\"/><rect x=\"11\" y=\"11\" width=\"26\" height=\"26\" rx=\"8\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3\"/><circle cx=\"24\" cy=\"24\" r=\"6.500\" fill=\"none\" stroke=\"#fff\" stroke-width=\"3\"/><circle cx=\"32\" cy=\"16\" r=\"1.800\" fill=\"#fff\"/>", "Reddit": "<rect width=\"48\" height=\"48\" fill=\"#ff4500\"/><ellipse cx=\"24\" cy=\"28\" rx=\"12\" ry=\"8.500\" fill=\"#fff\"/><circle cx=\"11.500\" cy=\"25\" r=\"3\" fill=\"#fff\"/><circle cx=\"36.500\" cy=\"25\" r=\"3\" fill=\"#fff\"/><circle cx=\"19\" cy=\"27\" r=\"2.300\" fill=\"#ff4500\"/><circle cx=\"29\" cy=\"27\" r=\"2.300\" fill=\"#ff4500\"/><path d=\"M19 32c3 2 7 2 10 0\" stroke=\"#ff4500\" stroke-width=\"1.600\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M24 20l2-8 6 1.500\" stroke=\"#fff\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\"/><circle cx=\"34\" cy=\"14\" r=\"2.400\" fill=\"#fff\"/>", "Twitch": "<rect width=\"48\" height=\"48\" fill=\"#9146ff\"/><path d=\"M13 10h25v18l-7 7h-6l-5 5v-5h-7z\" fill=\"#fff\"/><rect x=\"19\" y=\"16\" width=\"3\" height=\"9\" fill=\"#9146ff\"/><rect x=\"26\" y=\"16\" width=\"3\" height=\"9\" fill=\"#9146ff\"/>", "Wikipedia": "<rect width=\"48\" height=\"48\" fill=\"#fff\"/><text x=\"24\" y=\"34\" text-anchor=\"middle\" font-family=\"Georgia,'Times New Roman',serif\" font-size=\"30\" font-weight=\"700\" fill=\"#111\">W</text>", "Google": "<rect width=\"48\" height=\"48\" fill=\"#fff\"/><g fill=\"none\" stroke-width=\"5\"><path d=\"M32.430 16.930A11 11 0 0 0 15.570 16.930\" stroke=\"#ea4335\"/><path d=\"M15.570 16.930A11 11 0 0 0 15.570 31.070\" stroke=\"#fbbc05\"/><path d=\"M15.570 31.070A11 11 0 0 0 32.430 31.070\" stroke=\"#34a853\"/><path d=\"M32.430 31.070A11 11 0 0 0 35 24H24\" stroke=\"#4285f4\"/></g>"};
-// Logo for each app: a drawn logo when there is one, otherwise the site's own icon, otherwise the letter.
-function iconInto(el, name, domain){
-  const svg = LOGOS[name];
-  if (svg) {
-    el.textContent = ""; el.style.background = "transparent";
-    el.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="100%" height="100%" aria-hidden="true">' + svg + '</svg>';
-    return;
-  }
-  if (!domain) return;
-  const img = new Image(); img.alt = "";
-  img.onload = () => { if (img.naturalWidth >= 32) { el.textContent = ""; el.style.background = "#fff"; el.appendChild(img); } };
-  img.src = iconSrc(domain);
-}
 
 // ---- tab, address bar, loading bar ----
 let tabToken = 0;
@@ -525,7 +507,7 @@ function setLoading(on){
 $("q").addEventListener("focus", () => $("q").select());
 
 // ---- views ----
-const VIEWS = { home: ["Home", "H"], apps: ["Apps", "A"], games: ["Games", "G"] };
+const VIEWS = { home: ["Home", "H"], games: ["Games", "G"] };
 let view = "home";
 const browsing = () => view === "results";
 const playing = () => document.body.classList.contains("playing");
@@ -544,13 +526,42 @@ function show(which){
   }
   window.scrollTo(0, 0);
 }
+// Sidebar shortcuts: [name, address, backup color, letter, domain for the icon]
+const SITES = [
+  ["YouTube",   "https://www.youtube.com",   "#ff0033", "Y",  "youtube.com"],
+  ["TikTok",    "https://www.tiktok.com",    "#111111", "T",  "tiktok.com"],
+  ["Discord",   "https://discord.com/login", "#5865f2", "D",  "discord.com"],
+  ["Spotify",   "https://open.spotify.com",  "#1db954", "S",  "spotify.com"],
+  ["Instagram", "https://www.instagram.com", "#d62976", "I",  "instagram.com"],
+  ["Reddit",    "https://old.reddit.com",    "#ff4500", "R",  "reddit.com"],
+  ["Twitch",    "https://www.twitch.tv",     "#9146ff", "Tw", "twitch.tv"],
+  ["Wikipedia", "https://www.wikipedia.org", "#3a3a3a", "W",  "wikipedia.org"],
+  ["Google",    "https://www.google.com",    "#4285f4", "G",  "google.com"]
+];
+SITES.forEach(([name, url, color, letter, domain]) => {
+  const b = document.createElement("button");
+  b.className = "app"; b.type = "button"; b.dataset.name = name; b.setAttribute("aria-label", name);
+  const ico = document.createElement("span"); ico.className = "ico"; ico.style.setProperty("--c", color); ico.textContent = letter;
+  const tip = document.createElement("span"); tip.className = "tip"; tip.textContent = name;
+  b.append(ico, tip);
+  if (PROXY_MODE || domain) {
+    const img = new Image(); img.alt = "";
+    img.onload = () => {
+      if (img.naturalWidth < 24) return;                    // too small to look good: keep the letter tile
+      ico.textContent = ""; if (img.naturalWidth < 96) ico.classList.add("small"); ico.appendChild(img);
+    };
+    img.src = iconSrc(domain).replace("sz=64", "sz=128");
+  }
+  b.onclick = () => { setActive(name); openTarget(url); };
+  $("sapps").appendChild(b);
+});
 let currentApp = null;
 function setActive(name){
   currentApp = name;
-  document.querySelectorAll(".sbtn[data-name]").forEach(b => b.classList.toggle("on", b.dataset.name === name));
+  document.querySelectorAll(".app[data-name]").forEach(b => b.classList.toggle("on", b.dataset.name === name));
 }
+window.goHome = goHome;
 function goHome(){ closeGame(); setActive(null); $("snote").textContent = ""; $("hq").value = ""; show("home"); }
-function openApps(){ closeGame(); setActive(null); show("apps"); }
 function openGames(){ closeGame(); setActive(null); show("games"); }
 function openTarget(target){
   if (!PROXY_MODE) { noServer(); return; }
@@ -561,6 +572,7 @@ function openTarget(target){
   $("q").blur(); $("hq").blur();
   const own = target.indexOf(location.origin + "/search?") === 0;
   if (own) setTab((new URL(target).searchParams.get("q") || "Search") + " - Search", "bing.com");
+  frameNav = 0;
   $("sframe").src = own ? target.slice(location.origin.length) : "/go?url=" + encodeURIComponent(target);
 }
 // Shown when this page was opened without server.js running behind it, so nothing can load.
@@ -577,17 +589,25 @@ function toTarget(text){
   if (/^[^\s]+\.[a-z]{2,}(\/\S*)?$/i.test(text)) return "https://" + text;
   return ENGINES[$("eng").value](text);
 }
-function launchSite(name, url){
-  if (name === "Harbor Run") { setActive(name); play(LOCAL_GAMES[0]); return; }
-  if (url) { openTarget(url); if (PROXY_MODE) setActive(name); }
-  else openGames();
-}
 
+let frameNav = 0;
+// Back inside a web page: go to the previous page if there is one, otherwise back to home
+window.frameBack = function(){
+  const w = frameWin();
+  if (browsing() && w && frameNav > 1) { frameNav -= 2; setLoading(true); w.history.back(); }
+  else goHome();
+};
 $("sframe").addEventListener("load", () => {
   setLoading(false);
   if (!browsing()) return;
+  frameNav++;
   try {
     const w = $("sframe").contentWindow;
+    if (w.location.pathname === "/yt" || w.location.pathname === "/yt/watch") {
+      const sp = new URL(w.location.href).searchParams, v = sp.get("v"), q = sp.get("q") || "";
+      setAddr(v ? "https://www.youtube.com/watch?v=" + v : "https://www.youtube.com/results?search_query=" + encodeURIComponent(q));
+      setTab((w.document.title || "YouTube").trim(), "youtube.com");
+    }
     if (w.location.pathname === "/search") {
       const q = new URL(w.location.href).searchParams.get("q") || "";
       setAddr(location.origin + "/search?q=" + encodeURIComponent(q)); setTab((q || "Search") + " - Search", "bing.com");
@@ -603,7 +623,7 @@ $("sframe").addEventListener("load", () => {
 });
 const frameWin = () => { try { return $("sframe").contentWindow; } catch (e) { return null; } };
 $("nback").onclick = () => {
-  if (browsing()) { const w = frameWin(); if (w) { setLoading(true); w.history.back(); } }
+  if (browsing()) { window.frameBack(); }
   else if (playing()) closeGame();
   else if (view !== "home") goHome();
 };
@@ -623,28 +643,10 @@ $("eng").addEventListener("change", () => setEngine($("eng").value));
 let savedEngine = DEFAULT_ENGINE; try { savedEngine = localStorage.getItem("engine4") || DEFAULT_ENGINE; } catch (e) {}
 setEngine(savedEngine);
 
-// ---- sidebar and apps page ----
-SITES.forEach(([name, url, color, glyph, domain]) => {
-  if (name === "Games") return;
-  const t = document.createElement("button");
-  t.className = "tile"; t.type = "button";
-  const i = document.createElement("i"); i.textContent = glyph; i.style.background = color; iconInto(i, name, domain);
-  const l = document.createElement("span"); l.textContent = name;
-  t.append(i, l); t.onclick = () => launchSite(name, url);
-  $("tiles").appendChild(t);
-
-  const s = document.createElement("button");
-  s.className = "sbtn"; s.type = "button"; s.dataset.name = name; s.title = name; s.setAttribute("aria-label", name);
-  const si = document.createElement("i"); si.textContent = glyph; si.style.background = color; iconInto(si, name, domain);
-  s.appendChild(si); s.onclick = () => launchSite(name, url);
-  $("sapps").appendChild(s);
-});
 $("logo").onclick = goHome;
 $("s-home").onclick = goHome;
 $("s-games").onclick = openGames;
-$("s-apps").onclick = openApps;
 $("qgames").onclick = openGames;
-$("qapps").onclick = openApps;
 $("qrand").onclick = () => { if (ALL.length) play(ALL[Math.floor(Math.random() * ALL.length)]); else openGames(); };
 $("nhome").onclick = goHome;
 $("tabx").onclick = e => { e.stopPropagation(); goHome(); };
@@ -653,8 +655,8 @@ $("tab").onclick = () => $("q").focus();
 $("sform").addEventListener("submit", e => {
   e.preventDefault();
   const t = $("q").value.trim(); if (!t) return;
-  const m = /^girlfriends:\/\/(home|apps|games)\/?$/i.exec(t);
-  if (m) { ({ home: goHome, apps: openApps, games: openGames })[m[1].toLowerCase()](); $("q").blur(); return; }
+  const m = /^girlfriends:\/\/(home|games)\/?$/i.exec(t);
+  if (m) { ({ home: goHome, games: openGames })[m[1].toLowerCase()](); $("q").blur(); return; }
   setActive(null); openTarget(toTarget(t));
 });
 // as soon as someone clicks a search box, have the server open its connection to the

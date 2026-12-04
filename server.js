@@ -11,7 +11,7 @@ const PORT = process.env.PORT || 8080;
 const ACCESS_CODE = process.env.ACCESS_CODE || '';          // optional: require a code to use the site
 const ALLOW_PRIVATE = process.env.ALLOW_PRIVATE === '1';    // testing only
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
-const RAW_HOSTS = new Set(['cdn.jsdelivr.net', 'data.jsdelivr.com', 'cdnjs.cloudflare.com', 'unpkg.com']);
+const RAW_HOSTS = new Set(['cdn.jsdelivr.net', 'data.jsdelivr.com', 'cdnjs.cloudflare.com', 'unpkg.com', 'i.ytimg.com']);
 
 // ---- safety: never let the proxy reach private or local addresses ----
 function isPrivateIp(ip) {
@@ -117,6 +117,37 @@ document.addEventListener('click',function(e){var a=e.target.closest&&e.target.c
 document.addEventListener('submit',function(e){var f=e.target;if(!f||f.tagName!=='FORM')return;var a=new URL(f.getAttribute('action')||'',B);if((f.method||'get').toLowerCase()==='get'){e.preventDefault();var q=new URLSearchParams();new FormData(f).forEach(function(v,k){if(typeof v==='string')q.append(k,v)});a.search=q.toString();location.href=P(a.href)}else{f.action=P(a.href)}},true);
 })();</script>`;
 }
+// ---- password safety: warn before anything is typed into a password box on a proxied site ----
+// Passwords typed here pass through this server. Signing up and logging in send them the same way,
+// so every password box gets the same warning, and nothing can be typed until the person agrees.
+const PW_GUARD = `<script>(function(){
+var host="";try{host=new URL(new URLSearchParams(location.search).get("url")).hostname}catch(e){}
+var KEY="gf-pw:"+host,ok=false;try{ok=sessionStorage.getItem(KEY)==="1"}catch(e){}
+function isPw(el){return el&&el.tagName==="INPUT"&&(el.type||"").toLowerCase()==="password"}
+function noFill(){document.querySelectorAll("input[type=password]").forEach(function(i){i.setAttribute("autocomplete","new-password")})}
+var box=null;
+function ask(then){
+  if(box)return;
+  var h=document.createElement("div");h.style.cssText="position:fixed;inset:0;z-index:2147483647";
+  var r=h.attachShadow?h.attachShadow({mode:"open"}):h;
+  r.innerHTML='<style>*{box-sizing:border-box;font-family:Inter,"Segoe UI",system-ui,sans-serif}.bg{position:fixed;inset:0;background:rgba(6,10,25,.72);display:grid;place-items:center;padding:20px}.c{width:min(440px,100%);background:#fff;color:#14284d;border-radius:18px;padding:24px 22px 20px;box-shadow:0 20px 60px rgba(0,0,0,.4)}.i{width:46px;height:46px;border-radius:13px;background:#2f6fd1;display:grid;place-items:center;margin-bottom:12px}h2{margin:0 0 8px;font-size:1.2rem}p{margin:0 0 10px;font-size:.93rem;line-height:1.5;color:#2b3f63}b{color:#14284d}.row{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}button{height:42px;padding:0 18px;border-radius:999px;border:0;font-weight:600;font-size:.92rem;cursor:pointer}.no{background:#2559b0;color:#fff}.yes{background:#e8eef9;color:#14284d}</style>'+
+  '<div class="bg"><div class="c" role="dialog" aria-modal="true" aria-labelledby="t"><div class="i"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>'+
+  '<h2 id="t">Careful with passwords</h2><p>Anything you type here goes through this proxy\\'s server before it reaches <b>'+(host||"this site").replace(/[<&]/g,"")+'</b>. If that server were ever hacked, someone could see it.</p>'+
+  '<p>Only continue with a <b>password you don\\'t use anywhere else</b>. Never put your school, email, or bank password here.</p>'+
+  '<div class="row"><button class="yes" type="button">I understand, continue</button><button class="no" type="button">Don\\'t type a password</button></div></div></div>';
+  document.documentElement.appendChild(h);box=h;
+  var close=function(){h.remove();box=null};
+  r.querySelector(".no").onclick=function(){close()};
+  r.querySelector(".yes").onclick=function(){ok=true;try{sessionStorage.setItem(KEY,"1")}catch(e){}close();if(then)then()};
+  setTimeout(function(){var b=r.querySelector(".no");b&&b.focus()},0);
+}
+window.addEventListener("focusin",function(e){if(!ok&&isPw(e.target)){var el=e.target;el.blur();ask(function(){el.focus()})}},true);
+["keydown","beforeinput","paste"].forEach(function(t){document.addEventListener(t,function(e){if(!ok&&isPw(e.target)){e.preventDefault();e.stopPropagation()}},true)});
+window.addEventListener("submit",function(e){var f=e.target;if(ok||!f||!f.querySelector)return;
+  var pw=[].some.call(f.querySelectorAll("input[type=password]"),function(i){return i.value});
+  if(pw){e.preventDefault();e.stopImmediatePropagation();ask(function(){f.requestSubmit?f.requestSubmit():f.submit()})}},true);
+noFill();document.addEventListener("DOMContentLoaded",noFill);new MutationObserver(noFill).observe(document.documentElement,{childList:true,subtree:true});
+})();</script>`;
 function rewriteHtml(html, base) {
   html = html
     .replace(/<meta[^>]+http-equiv=["']?content-security-policy[^>]*>/gi, '')
@@ -127,7 +158,7 @@ function rewriteHtml(html, base) {
     .replace(/(\ssrcset\s*=\s*)(["'])(.*?)\2/gi, (m, a, q, v) =>
       a + q + v.split(',').map(s => { const [u, ...r] = s.trim().split(/\s+/); return [P(unesc(u), base), ...r].join(' '); }).join(', ') + q)
     .replace(/<style([^>]*)>([\s\S]*?)<\/style>/gi, (m, a, css) => `<style${a}>${rewriteCss(css, base)}</style>`);
-  const inject = clientScript(base);
+  const inject = clientScript(base) + PW_GUARD;
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + inject) : inject + html;
 }
 
@@ -317,7 +348,7 @@ async function handleFast(req, res, url) {
   if (!r) body = '<p class="none">No results came back in time. Try again, or pick another engine from the menu.</p>';
   else {
     const host = l => { try { return new URL(l).hostname.replace(/^www\./, '') + new URL(l).pathname.replace(/\/$/, ''); } catch (e) { return l; } };
-    body = `<p class="src">Results from ${r.from}${page > 1 ? ' · page ' + page : ''}</p>` + r.list.map(x =>
+    body = `<p class="src">Results from ${r.from}${page > 1 ? ' · page ' + page : ''} · <a href="/yt?q=${encodeURIComponent(q)}" style="color:#1f5fbf">Videos for "${esc(q)}"</a></p>` + r.list.map(x =>
       `<div class="r"><a href="/go?url=${encodeURIComponent(x.link)}">${esc(x.title || x.link)}</a><div class="u">${esc(host(x.link))}</div>${x.snippet ? `<p class="s">${esc(x.snippet)}</p>` : ''}</div>`).join('') +
       `<div class="nav">${page > 1 ? `<a class="more" href="/search?q=${encodeURIComponent(q)}&page=${page - 1}">Back</a>` : ''}${r.from === 'Bing' && page < 10 ? `<a class="more" href="/search?q=${encodeURIComponent(q)}&page=${page + 1}">More results</a>` : ''}</div>`;
   }
@@ -332,7 +363,7 @@ const page = (code, msg) => `<!doctype html><html lang="en"><meta charset="utf-8
 <div style="width:58px;height:58px;margin:0 auto 14px;border-radius:18px;display:grid;place-items:center;font-size:28px;color:#fff;background:#2f6fd1;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 20.6c-.3 0-.6-.1-.8-.3C8.6 18.2 4 14.4 4 9.9 4 7.3 6 5.3 8.5 5.3c1.4 0 2.7.7 3.5 1.8.8-1.1 2.1-1.8 3.5-1.8C18 5.3 20 7.3 20 9.9c0 4.5-4.6 8.3-7.2 10.4-.2.2-.5.3-.8.3z" fill="#fff"/><path d="M7.4 8.6c.4-.9 1.2-1.4 2-1.5" stroke="#cfe0ff" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg></div>
 <h2 style="margin:0 0 8px;font-size:1.35rem">${code}</h2>
 <p style="margin:0 0 22px;line-height:1.5;color:#3d5a8a">${String(msg).replace(/[<&]/g, '')}</p>
-<a href="javascript:history.back()" style="display:inline-block;padding:11px 24px;border-radius:999px;background:#2559b0;color:#fff;font-weight:600;text-decoration:none">Go back</a>
+<a href="#" onclick="try{if(parent!==window&&parent.frameBack){parent.frameBack();return false}}catch(e){}history.back();return false" style="display:inline-block;padding:11px 24px;border-radius:999px;background:#2559b0;color:#fff;font-weight:600;text-decoration:none">Go back</a>
 </div></body></html>`;
 function sendText(req, res, status, type, body, extra = {}) {
   const h = { 'content-type': type, ...extra };
@@ -350,6 +381,8 @@ function sendStream(res, r, extra = {}) {
 
 async function handleGo(req, res, url) {
   const target = new URL(url.searchParams.get('url') || '');
+  const yt = ytRoute(target);
+  if (yt) { res.writeHead(302, { location: yt }); return res.end(); }
   const opts = { method: req.method === 'POST' ? 'POST' : 'GET',
     headers: { 'user-agent': UA, 'accept': req.headers.accept || '*/*', 'accept-language': 'en-US,en;q=0.9' } };
   if (opts.method === 'POST') {
@@ -402,19 +435,102 @@ async function handleRaw(req, res, url) {
   sendStream(res, r, { 'cache-control': 'public, max-age=3600' });
 }
 
+// ---- YouTube: our own search page + the official embedded player (YouTube's full site breaks through the proxy) ----
+const YT_HOSTS = /^(www\.|m\.|music\.)?youtube\.com$|^youtu\.be$/;
+function ytRoute(u) {          // where a YouTube address should go on this site, or null
+  if (!YT_HOSTS.test(u.hostname)) return null;
+  if (u.hostname === 'youtu.be') { const id = u.pathname.slice(1, 12); return /^[\w-]{11}$/.test(id) ? '/yt/watch?v=' + id : '/yt'; }
+  const v = u.searchParams.get('v'); if (u.pathname === '/watch' && /^[\w-]{11}$/.test(v || '')) return '/yt/watch?v=' + v;
+  const sh = /^\/shorts\/([\w-]{11})/.exec(u.pathname); if (sh) return '/yt/watch?v=' + sh[1];
+  const q = u.searchParams.get('search_query') || u.searchParams.get('q');
+  return q ? '/yt?q=' + encodeURIComponent(q) : '/yt';
+}
+function ytVideos(data) {
+  const out = [], seen = new Set();
+  (function walk(o) {
+    if (!o || typeof o !== 'object' || out.length >= 40) return;
+    const v = o.videoRenderer;
+    if (v && v.videoId && !seen.has(v.videoId)) {
+      seen.add(v.videoId);
+      const t = x => x ? (x.simpleText || (x.runs || []).map(r => r.text).join('')) : '';
+      out.push({ id: v.videoId, title: t(v.title), channel: t(v.ownerText || v.longBylineText), length: t(v.lengthText),
+                 views: t(v.shortViewCountText || v.viewCountText), when: t(v.publishedTimeText), live: !v.lengthText && /watching/i.test(t(v.viewCountText)) });
+    }
+    for (const k in o) walk(o[k]);
+  })(data);
+  return out;
+}
+async function ytSearch(q) {
+  const key = 'yt:' + q, hit = cacheGet(key); if (hit) return hit.out;
+  const u = 'https://www.youtube.com/results?hl=en&gl=US&search_query=' + encodeURIComponent(q);
+  await checkTarget(new URL(u));
+  const r = await fetch(u, { headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', cookie: 'CONSENT=YES+1; SOCS=CAI' }, signal: AbortSignal.timeout(12000) });
+  const html = await r.text();
+  const m = /var ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/.exec(html) || /ytInitialData"\]\s*=\s*(\{[\s\S]*?\});/.exec(html);
+  if (!m) throw new Error('YouTube did not send results');
+  const list = ytVideos(JSON.parse(m[1]));
+  if (list.length) cachePut(key, 200, list);
+  return list;
+}
+const YT_PAGE = (title, q, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#0b1222;color:#e3ecff;font:15px/1.45 Inter,"Segoe UI",system-ui,sans-serif}
+main{max-width:1200px;margin:0 auto;padding:16px 18px 50px}
+form{display:flex;gap:8px;max-width:680px;margin:0 auto 18px}
+input{flex:1;min-width:0;height:44px;padding:0 16px;border:1px solid #2a3d63;border-radius:12px;background:#0f1a2d;color:#fff;font:500 1rem Inter,"Segoe UI",system-ui,sans-serif;outline:0}
+input:focus{border-color:#7fb0ff}
+button{height:44px;padding:0 20px;border:0;border-radius:999px;background:#2559b0;color:#fff;font:600 .95rem Inter,"Segoe UI",system-ui,sans-serif;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px 14px}
+a{color:inherit;text-decoration:none}
+.v .th{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#16223f}
+.v img{width:100%;height:100%;object-fit:cover;display:block}
+.v .len{position:absolute;right:6px;bottom:6px;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,.8);font-size:.78rem;font-weight:600}
+.v .len.live{background:#c8323f}
+.v b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:8px 0 2px;font-weight:600;font-size:.95rem;line-height:1.35}
+.v span{display:block;color:#93a6cc;font-size:.82rem}
+.v:hover b{color:#a9c8f5}
+.watch{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px}
+.player{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000}
+.player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+h1{font-size:1.2rem;margin:12px 0 4px}
+.side .v{display:grid;grid-template-columns:168px 1fr;gap:10px;margin-bottom:12px}
+.side .v b{margin-top:0;font-size:.88rem}
+.note{color:#93a6cc;font-size:.85rem}
+.none{text-align:center;color:#93a6cc;padding:40px 0}
+@media (max-width:900px){.watch{grid-template-columns:1fr}}
+</style></head><body><main>
+<form action="/yt" method="get"><input name="q" value="${esc(q || '')}" placeholder="Search YouTube" aria-label="Search YouTube" autocomplete="off"><button>Search</button></form>
+${body}</main>
+<script>document.querySelectorAll("img[data-id]").forEach(function(i){i.onerror=function(){if(i.dataset.f){i.style.visibility="hidden";return}i.dataset.f=1;i.src="/raw?url="+encodeURIComponent("https://i.ytimg.com/vi/"+i.dataset.id+"/mqdefault.jpg")}})</script>
+</body></html>`;
+const ytCard = (v, q) => `<a class="v" href="/yt/watch?v=${v.id}${q ? '&q=' + encodeURIComponent(q) : ''}"><div class="th"><img loading="lazy" alt="" data-id="${v.id}" src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg">${v.live ? '<span class="len live">LIVE</span>' : v.length ? `<span class="len">${esc(v.length)}</span>` : ''}</div><div><b>${esc(v.title)}</b><span>${esc(v.channel)}</span><span>${esc([v.views, v.when].filter(Boolean).join(' · '))}</span></div></a>`;
+async function handleYt(req, res, url) {
+  const q = (url.searchParams.get('q') || '').trim().slice(0, 200);
+  if (url.pathname === '/yt/watch') {
+    const id = url.searchParams.get('v') || '';
+    if (!/^[\w-]{11}$/.test(id)) { res.writeHead(302, { location: '/yt' }); return res.end(); }
+    let list = []; try { if (q) list = (await ytSearch(q)).filter(v => v.id !== id).slice(0, 20); } catch (e) {}
+    const cur = q ? ((await ytSearch(q).catch(() => [])).find(v => v.id === id)) : null;
+    const body = `<div class="watch"><div><div class="player"><iframe src="https://www.youtube.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="Video"></iframe></div>
+${cur ? `<h1>${esc(cur.title)}</h1><p class="note">${esc([cur.channel, cur.views, cur.when].filter(Boolean).join(' · '))}</p>` : ''}
+<p class="note">If it says the video can't play here, its uploader only allows it on YouTube itself.</p></div>
+<div class="side">${list.map(v => ytCard(v, q)).join('')}</div></div>`;
+    return sendText(req, res, 200, 'text/html; charset=utf-8', YT_PAGE(cur ? cur.title : 'YouTube', q, body));
+  }
+  if (!q) return sendText(req, res, 200, 'text/html; charset=utf-8', YT_PAGE('YouTube', '', '<p class="none">Search for videos above.</p>'));
+  let body;
+  try {
+    const list = await ytSearch(q);
+    body = list.length ? `<div class="grid">${list.map(v => ytCard(v, q)).join('')}</div>` : '<p class="none">No videos found.</p>';
+  } catch (e) { body = `<p class="none">Couldn't get YouTube results right now (${esc(e.message)}). Try again in a moment.</p>`; }
+  sendText(req, res, 200, 'text/html; charset=utf-8', YT_PAGE(q + ' - YouTube', q, body));
+}
+
 // ---- /check: shows which sites this server can reach, and how fast ----
 const CHECKS = [
   ['Bing (search)', 'https://www.bing.com/search?q=test'],
   ['DDG Lite', 'https://lite.duckduckgo.com/lite/?q=test'],
   ['Google', 'https://www.google.com/search?q=test'],
   ['Wikipedia', 'https://en.wikipedia.org/wiki/Cat'],
-  ['Reddit (old)', 'https://old.reddit.com/'],
-  ['YouTube', 'https://www.youtube.com/'],
-  ['TikTok', 'https://www.tiktok.com/'],
-  ['Discord', 'https://discord.com/login'],
-  ['Instagram', 'https://www.instagram.com/'],
-  ['Spotify', 'https://open.spotify.com/'],
-  ['Twitch', 'https://www.twitch.tv/'],
   ['Game library', 'https://cdn.jsdelivr.net/gh/gn-math/assets@main/zones.json']
 ];
 async function handleCheck(req, res) {
@@ -450,14 +566,26 @@ function handlePing(req, res, url) {
   res.end(JSON.stringify({ online: Math.max(1, seen.size) }));
 }
 
+// Site icons for the sidebar: the site's own app icon (sharp, full-size) first, then a favicon service.
+const iconCache = new Map();   // domain -> { t, type, buf }
 async function handleIcon(req, res, url) {
   const d = (url.searchParams.get('d') || '').toLowerCase();
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)) { res.writeHead(400); return res.end('bad'); }
-  const srcs = ['https://www.google.com/s2/favicons?domain=' + d + '&sz=128', 'https://icons.duckduckgo.com/ip3/' + d + '.ico'];
-  for (const src of srcs) {
+  const send = c => { res.writeHead(200, { 'content-type': c.type, 'cache-control': 'public, max-age=604800' }); res.end(c.buf); };
+  const hit = iconCache.get(d); if (hit && Date.now() - hit.t < 7 * 86400e3) return send(hit);
+  const bare = d.replace(/^www\./, '');
+  const srcs = ['https://' + d + '/apple-touch-icon.png', 'https://www.' + bare + '/apple-touch-icon.png',
+                'https://www.google.com/s2/favicons?domain=' + bare + '&sz=128', 'https://icons.duckduckgo.com/ip3/' + bare + '.ico'];
+  for (const src of [...new Set(srcs)]) {
     try {
-      const r = await fetch(src, { headers: { 'user-agent': UA } });
-      if (r.ok && r.body) return sendStream(res, r, { 'cache-control': 'public, max-age=86400' });
+      const r = await fetch(src, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(5000) });
+      const type = r.headers.get('content-type') || '';
+      if (!r.ok || !/^image\//.test(type)) continue;
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length < 400) continue;                       // skip tiny placeholder globes
+      const c = { t: Date.now(), type, buf };
+      if (iconCache.size > 200) iconCache.clear();
+      iconCache.set(d, c); return send(c);
     } catch (e) { /* try next source */ }
   }
   res.writeHead(404); res.end('none');
@@ -493,6 +621,7 @@ http.createServer(async (req, res) => {
     if (url.pathname === '/ping') return handlePing(req, res, url);
     if (url.pathname === '/warm') return handleWarm(req, res, url);
     if (url.pathname === '/search') return await handleFast(req, res, url);
+    if (url.pathname === '/yt' || url.pathname === '/yt/watch') return await handleYt(req, res, url);
     if (url.pathname === '/check') return await handleCheck(req, res);
     res.writeHead(404, { 'content-type': 'text/html' }); res.end(page('Not found', 'That page does not exist.'));
   } catch (e) {
