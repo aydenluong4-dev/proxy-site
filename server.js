@@ -14,7 +14,17 @@ const AI_KEY = process.env.ANTHROPIC_API_KEY || '';
 const AI_MODEL = process.env.AI_MODEL || 'claude-haiku-5-5';
 // Groq: free key from console.groq.com, very fast. Used when there's no Claude key.
 const GROQ_KEY = process.env.GROQ_API_KEY || '';
-const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+let GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+// If Groq retires a model, pick the best one it offers right now (preferred names first).
+const GROQ_PREFER = [/llama-3\.3-70b/, /gpt-oss-120b/, /llama-4/, /llama-3\.\d+-70b/, /gpt-oss-20b/, /llama-3\.1-8b/, /qwen/, /llama/];
+async function groqPickModel() {
+  const r = await fetch('https://api.groq.com/openai/v1/models', { headers: { authorization: 'Bearer ' + GROQ_KEY }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) return null;
+  const ids = ((await r.json()).data || []).filter(m => m.active !== false).map(m => m.id)
+    .filter(id => !/whisper|guard|tts|playai|orpheus|embed|vision|compound|safeguard/i.test(id));
+  for (const re of GROQ_PREFER) { const hit = ids.find(id => re.test(id)); if (hit) return hit; }
+  return ids[0] || null;
+}
 const AI_PER_HOUR = parseInt(process.env.AI_PER_HOUR, 10) || 40;     // messages per visitor per hour (keeps your bill small)          // optional: require a code to use the site
 const ALLOW_PRIVATE = process.env.ALLOW_PRIVATE === '1';    // testing only
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
@@ -798,16 +808,26 @@ async function handleAi(req, res) {
   if (wait) return fail(429, 'You’ve hit the limit of ' + AI_PER_HOUR + ' AI messages an hour. Try again in about ' + wait + ' min.');
   const ctrl = new AbortController(); req.on('close', () => ctrl.abort());
   if (!AI_KEY && GROQ_KEY) {                    // no Claude key, but a Groq key: fast and free
-    let gr;
+    const call = model => fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', signal: ctrl.signal,
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + GROQ_KEY },
+      body: JSON.stringify({ model, stream: true, max_tokens: 1200, messages: [{ role: 'system', content: AI_SYSTEM }, ...msgs] }) });
+    const errOf = async r => { try { const j = await r.json(); return (j.error && (j.error.message || j.error.code)) || ''; } catch (e) { return ''; } };
+    let gr, msg = '';
     try {
-      gr = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', signal: ctrl.signal,
-        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + GROQ_KEY },
-        body: JSON.stringify({ model: GROQ_MODEL, stream: true, max_tokens: 1200, messages: [{ role: 'system', content: AI_SYSTEM }, ...msgs] }) });
-    } catch (e) { return fail(502, 'Couldn\u2019t reach the AI right now. Try again in a moment.'); }
+      gr = await call(GROQ_MODEL);
+      if (gr.status === 404 || gr.status === 400) {       // model retired or renamed: switch to one Groq has now, then retry once
+        msg = await errOf(gr);
+        if (gr.status === 404 || /model/i.test(msg)) {
+          const pick = await groqPickModel().catch(() => null);
+          if (pick && pick !== GROQ_MODEL) { console.log('Groq model "' + GROQ_MODEL + '" unavailable (' + msg + '), switching to "' + pick + '"'); GROQ_MODEL = pick; gr = await call(GROQ_MODEL); msg = ''; }
+        }
+      }
+    } catch (e) { return fail(502, 'Couldn’t reach the AI right now. Try again in a moment.'); }
     if (!gr.ok) {
-      let m = ''; try { m = (await gr.json()).error.message; } catch (e) {}
-      console.error('Groq error', gr.status, m);
-      return fail(502, gr.status === 401 ? 'The Groq key on the server isn\u2019t valid.' : gr.status === 429 ? 'The AI hit its free limit for now. Try again in a minute.' : 'The AI had a problem (' + gr.status + ').');
+      if (!msg) msg = await errOf(gr);
+      console.error('Groq error', gr.status, GROQ_MODEL, msg);
+      return fail(502, gr.status === 401 ? 'The Groq key on the server isn’t valid.' : gr.status === 429 ? 'The AI hit its free limit for now. Try again in a minute.'
+        : 'The AI had a problem (' + gr.status + (msg ? ': ' + String(msg).slice(0, 160) : '') + ').');
     }
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
     try { await streamOpenAiStyle(gr, res); } catch (e) {}
@@ -834,7 +854,7 @@ async function handleAi(req, res) {
   if (!r.ok) {
     let m = ''; try { m = (await r.json()).error.message; } catch (e) {}
     console.error('AI error', r.status, m);
-    return fail(502, r.status === 401 ? 'The AI key on the server isn’t valid.' : r.status === 429 || r.status === 529 ? 'The AI is busy right now. Try again in a moment.' : 'The AI had a problem (' + r.status + ').');
+    return fail(502, r.status === 401 ? 'The AI key on the server isn’t valid.' : r.status === 429 || r.status === 529 ? 'The AI is busy right now. Try again in a moment.' : 'The AI had a problem (' + r.status + (m ? ': ' + String(m).slice(0, 160) : '') + ').');
   }
   // pass the answer through as plain text, piece by piece, as it's written
   res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
