@@ -12,6 +12,9 @@ const ACCESS_CODE = process.env.ACCESS_CODE || '';
 // AI chat: set ANTHROPIC_API_KEY on Render to turn it on. The key stays on the server; visitors never see it.
 const AI_KEY = process.env.ANTHROPIC_API_KEY || '';
 const AI_MODEL = process.env.AI_MODEL || 'claude-haiku-5-5';
+// Groq: free key from console.groq.com, very fast. Used when there's no Claude key.
+const GROQ_KEY = process.env.GROQ_API_KEY || '';
+const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
 const AI_PER_HOUR = parseInt(process.env.AI_PER_HOUR, 10) || 40;     // messages per visitor per hour (keeps your bill small)          // optional: require a code to use the site
 const ALLOW_PRIVATE = process.env.ALLOW_PRIVATE === '1';    // testing only
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
@@ -778,7 +781,7 @@ async function streamOpenAiStyle(r, res) {     // pass along an OpenAI-style ans
 }
 async function handleAiInfo(req, res) {
   res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-  res.end(JSON.stringify({ engine: AI_KEY ? 'claude' : 'free', system: AI_SYSTEM }));
+  res.end(JSON.stringify({ engine: AI_KEY ? 'claude' : GROQ_KEY ? 'groq' : 'free', system: AI_SYSTEM }));
 }
 
 async function handleAi(req, res) {
@@ -794,7 +797,23 @@ async function handleAi(req, res) {
   const wait = aiAllowed(who);
   if (wait) return fail(429, 'You’ve hit the limit of ' + AI_PER_HOUR + ' AI messages an hour. Try again in about ' + wait + ' min.');
   const ctrl = new AbortController(); req.on('close', () => ctrl.abort());
-  if (!AI_KEY) {                                // no Claude key: use the free AI
+  if (!AI_KEY && GROQ_KEY) {                    // no Claude key, but a Groq key: fast and free
+    let gr;
+    try {
+      gr = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', signal: ctrl.signal,
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + GROQ_KEY },
+        body: JSON.stringify({ model: GROQ_MODEL, stream: true, max_tokens: 1200, messages: [{ role: 'system', content: AI_SYSTEM }, ...msgs] }) });
+    } catch (e) { return fail(502, 'Couldn\u2019t reach the AI right now. Try again in a moment.'); }
+    if (!gr.ok) {
+      let m = ''; try { m = (await gr.json()).error.message; } catch (e) {}
+      console.error('Groq error', gr.status, m);
+      return fail(502, gr.status === 401 ? 'The Groq key on the server isn\u2019t valid.' : gr.status === 429 ? 'The AI hit its free limit for now. Try again in a minute.' : 'The AI had a problem (' + gr.status + ').');
+    }
+    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
+    try { await streamOpenAiStyle(gr, res); } catch (e) {}
+    return res.end();
+  }
+  if (!AI_KEY) {                                // no Claude or Groq key: use the free no-key AI
     if (!(await freeAiSlot())) return fail(429, 'The free AI is busy right now. Try again in about 30 seconds.');
     let fr;
     try {
