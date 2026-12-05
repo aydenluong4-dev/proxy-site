@@ -8,7 +8,11 @@ try { dns.setDefaultResultOrder('ipv4first'); } catch (e) {}
 try { if (net.setDefaultAutoSelectFamily) net.setDefaultAutoSelectFamily(true); } catch (e) {}
 
 const PORT = process.env.PORT || 8080;
-const ACCESS_CODE = process.env.ACCESS_CODE || '';          // optional: require a code to use the site
+const ACCESS_CODE = process.env.ACCESS_CODE || '';
+// AI chat: set ANTHROPIC_API_KEY on Render to turn it on. The key stays on the server; visitors never see it.
+const AI_KEY = process.env.ANTHROPIC_API_KEY || '';
+const AI_MODEL = process.env.AI_MODEL || 'claude-haiku-5-5';
+const AI_PER_HOUR = parseInt(process.env.AI_PER_HOUR, 10) || 40;     // messages per visitor per hour (keeps your bill small)          // optional: require a code to use the site
 const ALLOW_PRIVATE = process.env.ALLOW_PRIVATE === '1';    // testing only
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const RAW_HOSTS = new Set(['cdn.jsdelivr.net', 'data.jsdelivr.com', 'cdnjs.cloudflare.com', 'unpkg.com', 'i.ytimg.com', 'yt3.ggpht.com', 'yt3.googleusercontent.com']);
@@ -728,6 +732,112 @@ ${cur ? `<h1>${esc(cur.title)}</h1><p class="note">${cur.channelId ? `<a class="
   sendText(req, res, 200, 'text/html; charset=utf-8', YT_PAGE(q + ' - YouTube', q, body));
 }
 
+// ---- AI chat ----
+const AI_SYSTEM = 'You are the friendly AI helper built into "100 Girlfriends", a website with games and a web search. ' +
+  'Talk casually and clearly. Keep answers short unless the person asks for detail. Use simple markdown: **bold**, lists, and ``` code blocks. ' +
+  'Many people using this site are students: when they ask about homework, help them understand and work through it step by step instead of just handing over finished answers. ' +
+  'Be kind and age-appropriate.';
+const aiUse = new Map();   // visitor -> [times of recent messages]
+function aiAllowed(who) {
+  const now = Date.now(), list = (aiUse.get(who) || []).filter(t => now - t < 3600e3);
+  if (list.length >= AI_PER_HOUR) { aiUse.set(who, list); return Math.ceil((list[0] + 3600e3 - now) / 60e3); }
+  list.push(now); aiUse.set(who, list);
+  if (aiUse.size > 5000) for (const [k, v] of aiUse) if (!v.length || now - v[v.length - 1] > 3600e3) aiUse.delete(k);
+  return 0;
+}
+// Free AI with no key (Pollinations). Anonymous use is limited to about one request every 15 seconds
+// per internet address, so the server lines requests up and spaces them out.
+const FREE_AI = 'https://text.pollinations.ai/openai';
+let freeNext = 0, freeQueue = 0;
+async function freeAiSlot() {
+  if (freeQueue >= 4) return false;                         // too many people waiting: say it's busy
+  freeQueue++;
+  const wait = Math.max(0, freeNext - Date.now());
+  freeNext = Math.max(Date.now(), freeNext) + 15500;
+  await new Promise(r => setTimeout(r, wait));
+  freeQueue--;
+  return true;
+}
+async function streamOpenAiStyle(r, res) {     // pass along an OpenAI-style answer (streamed or all at once) as plain text
+  const type = r.headers.get('content-type') || '';
+  if (!/event-stream/.test(type)) {
+    const t = await r.text(); let out = t;
+    try { const j = JSON.parse(t); out = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || t; } catch (e) {}
+    res.write(out); return;
+  }
+  const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    buf += dec.decode(value, { stream: true }); let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line.startsWith('data:') || line === 'data: [DONE]') continue;
+      try { const d = JSON.parse(line.slice(5)).choices[0].delta; if (d && d.content) res.write(d.content); } catch (e) {}
+    }
+  }
+}
+async function handleAiInfo(req, res) {
+  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(JSON.stringify({ engine: AI_KEY ? 'claude' : 'free', system: AI_SYSTEM }));
+}
+
+async function handleAi(req, res) {
+  const fail = (code, msg) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: msg })); };
+  if (req.method !== 'POST') return fail(405, 'Use POST');
+  let msgs;
+  try { msgs = JSON.parse((await readBody(req)).toString('utf8')).messages; } catch (e) { return fail(400, 'Bad request'); }
+  if (!Array.isArray(msgs) || !msgs.length) return fail(400, 'No message');
+  msgs = msgs.slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) })).filter(m => m.content.trim());
+  while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+  if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return fail(400, 'The last message must be yours');
+  const who = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',').pop().trim();   // Render adds the real address last
+  const wait = aiAllowed(who);
+  if (wait) return fail(429, 'You’ve hit the limit of ' + AI_PER_HOUR + ' AI messages an hour. Try again in about ' + wait + ' min.');
+  const ctrl = new AbortController(); req.on('close', () => ctrl.abort());
+  if (!AI_KEY) {                                // no Claude key: use the free AI
+    if (!(await freeAiSlot())) return fail(429, 'The free AI is busy right now. Try again in about 30 seconds.');
+    let fr;
+    try {
+      fr = await fetch(FREE_AI, { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'openai', stream: true, private: true, messages: [{ role: 'system', content: AI_SYSTEM }, ...msgs] }) });
+    } catch (e) { return fail(502, 'Couldn\u2019t reach the free AI right now. Try again in a moment.'); }
+    if (!fr.ok) return fail(fr.status === 429 ? 429 : 502, fr.status === 429 ? 'The free AI is busy. Wait about 15 seconds and try again.' : 'The free AI had a problem (' + fr.status + '). Try again.');
+    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
+    try { await streamOpenAiStyle(fr, res); } catch (e) {}
+    return res.end();
+  }
+  let r;
+  try {
+    r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctrl.signal,
+      headers: { 'content-type': 'application/json', 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: AI_MODEL, max_tokens: 1200, system: AI_SYSTEM, messages: msgs, stream: true }) });
+  } catch (e) { return fail(502, 'Couldn’t reach the AI right now. Try again in a moment.'); }
+  if (!r.ok) {
+    let m = ''; try { m = (await r.json()).error.message; } catch (e) {}
+    console.error('AI error', r.status, m);
+    return fail(502, r.status === 401 ? 'The AI key on the server isn’t valid.' : r.status === 429 || r.status === 529 ? 'The AI is busy right now. Try again in a moment.' : 'The AI had a problem (' + r.status + ').');
+  }
+  // pass the answer through as plain text, piece by piece, as it's written
+  res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
+  const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line.startsWith('data:')) continue;
+        let ev; try { ev = JSON.parse(line.slice(5)); } catch (e) { continue; }
+        if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') res.write(ev.delta.text);
+        else if (ev.type === 'message_delta' && ev.delta && ev.delta.stop_reason === 'max_tokens') res.write('\n\n*(Stopped here because the answer got long. Ask me to continue.)*');
+        else if (ev.type === 'error') res.write('\n\n*(The AI stopped early: ' + ((ev.error && ev.error.message) || 'error') + '. Try again.)*');
+      }
+    }
+  } catch (e) { /* visitor left or connection dropped */ }
+  res.end();
+}
+
 // ---- /check: shows which sites this server can reach, and how fast ----
 const CHECKS = [
   ['Bing (search)', 'https://www.bing.com/search?q=test'],
@@ -824,6 +934,8 @@ http.createServer(async (req, res) => {
     if (url.pathname === '/ping') return handlePing(req, res, url);
     if (url.pathname === '/warm') return handleWarm(req, res, url);
     if (url.pathname === '/search') return await handleFast(req, res, url);
+    if (url.pathname === '/ai/chat') return await handleAi(req, res);
+    if (url.pathname === '/ai/info') return await handleAiInfo(req, res);
     if (url.pathname === '/yt' || url.pathname.startsWith('/yt/')) return await handleYt(req, res, url);
     if (url.pathname === '/check') return await handleCheck(req, res);
     res.writeHead(404, { 'content-type': 'text/html' }); res.end(page('Not found', 'That page does not exist.'));

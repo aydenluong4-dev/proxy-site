@@ -232,6 +232,39 @@ body.lite .title-art{filter:none}
 body.lite .scene .bulb,body.lite .scene .starglow,body.lite .scene .treeglow,body.lite .scene .win{animation:none!important}
 body.lite .hsearch input,body.lite .qb,body.lite .tile,body.lite .card,body.lite .online{background:#0d1630}
 body.lite .card:hover,body.lite .tile:hover,body.lite .qb:hover{transform:none}
+
+/* ===== AI chat ===== */
+.chat{max-width:780px;margin:0 auto;padding:46px 18px 18px;min-height:calc(100vh - var(--hdr,92px));display:flex;flex-direction:column}
+.chathead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.chathead h2{margin:0;color:#c4dbff;font:400 2rem/1.1 Fraunces,"Rozha One",Georgia,serif;font-variation-settings:"SOFT" 100;font-weight:900}
+.msgs{flex:1;display:flex;flex-direction:column;gap:14px;padding:8px 0 16px}
+.msgs:empty{flex:0;padding:0}
+.m{max-width:86%;padding:12px 16px;border-radius:16px;line-height:1.55;font-size:.95rem;word-wrap:break-word;overflow-wrap:anywhere}
+.m.you{align-self:flex-end;background:#2559b0;color:#fff;border-bottom-right-radius:5px;white-space:pre-wrap}
+.m.bot{align-self:flex-start;background:rgba(12,20,44,.9);border:1px solid rgba(160,190,255,.16);color:#e3ecff;border-bottom-left-radius:5px}
+.m.bot p{margin:0 0 .6em}.m.bot p:last-child{margin:0}
+.m.bot ul,.m.bot ol{margin:.2em 0 .6em;padding-left:1.3em}
+.m.bot code{background:#16233d;padding:1px 5px;border-radius:5px;font:500 .88em ui-monospace,Consolas,monospace}
+.m.bot pre{background:#070d1c;border:1px solid #1c2a44;border-radius:10px;padding:10px 12px;overflow:auto;margin:.4em 0 .7em}
+.m.bot pre code{background:none;padding:0}
+.m.bot h3,.m.bot h4{margin:.4em 0 .3em;font-size:1rem}
+.m.err{align-self:center;background:#2a1520;border:1px solid #5a2a3a;color:#ffc7d3;font-size:.88rem}
+.m .dots{display:inline-flex;gap:4px}.m .dots i{width:6px;height:6px;border-radius:50%;background:#8fb6ec;animation:dot 1s infinite alternate}
+.m .dots i:nth-child(2){animation-delay:.2s}.m .dots i:nth-child(3){animation-delay:.4s}
+@keyframes dot{from{opacity:.25}to{opacity:1}}
+.hello{text-align:center;color:#b7c8e8;margin:auto 0}
+.hello p{margin:0 0 14px}
+.sugs{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.sug{padding:9px 14px;border-radius:999px;border:1px solid rgba(160,190,255,.25);background:rgba(9,15,34,.72);color:#dbe6ff;font:500 .88rem Inter,system-ui,sans-serif;cursor:pointer}
+.sug:hover{border-color:#7fb0ff;background:#13213d}
+.ask{position:sticky;bottom:10px;display:flex;align-items:flex-end;gap:8px;padding:8px;border-radius:18px;background:rgba(9,15,34,.92);border:1px solid rgba(160,190,255,.28);box-shadow:0 8px 30px rgba(0,0,0,.35)}
+.ask:focus-within{border-color:#7fb0ff}
+.ask textarea{flex:1;min-height:40px;max-height:180px;resize:none;border:0;outline:0;background:transparent;color:#fff;font:500 .98rem/1.45 Inter,system-ui,sans-serif;padding:9px 8px}
+.ask textarea::placeholder{color:#8899bf}
+.send{width:42px;height:42px;flex:none;border:0;border-radius:12px;background:#2f6fd1;color:#fff;display:grid;place-items:center;cursor:pointer}
+.send:hover{background:#3b7ae0}.send.stop{background:#c8323f}
+.aifine{margin:8px 0 0;text-align:center;color:#7d8fb3;font-size:.76rem}
+body.lite .ask{background:#0d1630}
 </style>
 </head>
 <body>
@@ -265,6 +298,7 @@ body.lite .card:hover,body.lite .tile:hover,body.lite .qb:hover{transform:none}
   <button class="logo" id="logo" type="button" aria-label="Home"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 20.6c-.3 0-.6-.1-.8-.3C8.6 18.2 4 14.4 4 9.9 4 7.3 6 5.3 8.5 5.3c1.4 0 2.7.7 3.5 1.8.8-1.1 2.1-1.8 3.5-1.8C18 5.3 20 7.3 20 9.9c0 4.5-4.6 8.3-7.2 10.4-.2.2-.5.3-.8.3z" fill="#fff"/><path d="M7.4 8.6c.4-.9 1.2-1.4 2-1.5" stroke="#cfe0ff" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg></button>
   <button class="sbtn" data-view="home" id="s-home" type="button" title="Home" aria-label="Home"><svg class="ic" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg></button>
   <button class="sbtn" data-view="games" id="s-games" type="button" title="Games" aria-label="Games"><svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="3"/><path d="M7 10.5v3M5.5 12h3"/><path d="M15.5 11h.01M17.5 13h.01" stroke-width="2.6"/></svg></button>
+  <button class="sbtn" data-view="ai" id="s-ai" type="button" title="AI" aria-label="AI chat"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></button>
   <div class="sdiv"></div>
   <div id="sapps" style="display:contents"></div>
 </aside>
@@ -306,10 +340,32 @@ body.lite .card:hover,body.lite .tile:hover,body.lite .qb:hover{transform:none}
     </form>
     <div class="quick">
       <button class="qb" id="qgames" type="button" title="Games" aria-label="Games"><svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="3"/><path d="M7 10.5v3M5.5 12h3"/><path d="M15.5 11h.01M17.5 13h.01" stroke-width="2.6"/></svg></button>
+      <button class="qb" id="qai" type="button" title="AI chat" aria-label="AI chat"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></button>
       <button class="qb" id="qrand" type="button" title="Random game" aria-label="Random game"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01" stroke-width="2.8"/></svg></button>
     </div>
     <p class="tagline">ayden is actually the best</p>
     <p class="note" id="snote"></p>
+  </section>
+
+  <section id="p-ai" hidden>
+    <div class="chat">
+      <div class="chathead"><h2>Ask the AI</h2><button class="btn ghost" id="ainew" type="button">New chat</button></div>
+      <div class="msgs" id="msgs" aria-live="polite"></div>
+      <div class="hello" id="hello">
+        <p>Ask anything: explain a topic, check your work, plan something, or just chat.</p>
+        <div class="sugs">
+          <button type="button" class="sug">Explain photosynthesis simply</button>
+          <button type="button" class="sug">Help me study for a history test</button>
+          <button type="button" class="sug">Give me a fun fact about space</button>
+          <button type="button" class="sug">How do I solve 2x + 5 = 17?</button>
+        </div>
+      </div>
+      <form class="ask" id="aiform">
+        <textarea id="aiq" rows="1" placeholder="Message the AI..." aria-label="Message the AI"></textarea>
+        <button class="send" id="aisend" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      </form>
+      <p class="aifine">AI answers can be wrong. Double-check anything important.</p>
+    </div>
   </section>
 
   <section id="p-games" hidden>
@@ -529,7 +585,7 @@ function setLoading(on){
 $("q").addEventListener("focus", () => $("q").select());
 
 // ---- views ----
-const VIEWS = { home: ["Home", "H"], games: ["Games", "G"] };
+const VIEWS = { home: ["Home", "H"], ai: ["AI", "\u2726"], games: ["Games", "G"] };
 let view = "home";
 const browsing = () => view === "results";
 const playing = () => document.body.classList.contains("playing");
@@ -681,8 +737,8 @@ $("tab").onclick = () => $("q").focus();
 $("sform").addEventListener("submit", e => {
   e.preventDefault();
   const t = $("q").value.trim(); if (!t) return;
-  const m = /^girlfriends:\/\/(home|games)\/?$/i.exec(t);
-  if (m) { ({ home: goHome, games: openGames })[m[1].toLowerCase()](); $("q").blur(); return; }
+  const m = /^girlfriends:\/\/(home|games|ai)\/?$/i.exec(t);
+  if (m) { ({ home: goHome, games: openGames, ai: openAi })[m[1].toLowerCase()](); $("q").blur(); return; }
   setActive(null); openTarget(toTarget(t));
 });
 // as soon as someone clicks a search box, have the server open its connection to the
@@ -817,6 +873,111 @@ $("full").onclick = () => { const f = $("gframe"); (f.requestFullscreen || f.web
 $("more").onclick = renderMore;
 $("gfilter").addEventListener("input", applyFilter);
 
+
+// ---- AI chat ----
+let chat = [];                 // [{role, content}]
+try { chat = JSON.parse(sessionStorage.getItem("aichat") || "[]"); } catch (e) { chat = []; }
+let aiBusy = null;             // the request being written, so it can be stopped
+const saveChat = () => { try { sessionStorage.setItem("aichat", JSON.stringify(chat.slice(-40))); } catch (e) {} };
+function escHtml(s){ return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+// small, safe markdown: everything is escaped first, then a few marks are turned into formatting
+function md(src){
+  const blocks = [];
+  let s = escHtml(src).replace(/```[\w-]*\n?([\s\S]*?)(```|$)/g, (m, code) => { blocks.push("<pre><code>" + code.replace(/\n$/, "") + "</code></pre>"); return "\u0000" + (blocks.length - 1) + "\u0000"; });
+  s = s.replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>");
+  const out = []; let list = null;
+  s.split("\n").forEach(line => {
+    const ul = /^\s*[-*•]\s+(.*)/.exec(line), ol = /^\s*\d+[.)]\s+(.*)/.exec(line), h = /^#{1,4}\s+(.*)/.exec(line);
+    if (ul || ol) { const tag = ul ? "ul" : "ol"; if (!list || list.tag !== tag) { if (list) out.push("</" + list.tag + ">"); list = { tag }; out.push("<" + tag + ">"); } out.push("<li>" + (ul || ol)[1] + "</li>"); return; }
+    if (list) { out.push("</" + list.tag + ">"); list = null; }
+    if (h) out.push("<h4>" + h[1] + "</h4>"); else if (line.trim()) out.push("<p>" + line + "</p>"); else out.push("");
+  });
+  if (list) out.push("</" + list.tag + ">");
+  return out.join("").replace(/<p>\u0000(\d+)\u0000<\/p>|\u0000(\d+)\u0000/g, (m, a, b) => blocks[a || b]);
+}
+function bubble(role, text){
+  const d = document.createElement("div"); d.className = "m " + (role === "user" ? "you" : role === "error" ? "err" : "bot");
+  if (role === "assistant") d.innerHTML = md(text); else d.textContent = text;
+  $("msgs").appendChild(d); return d;
+}
+function drawChat(){
+  $("msgs").innerHTML = ""; chat.forEach(m => bubble(m.role, m.content));
+  $("hello").hidden = chat.length > 0;
+}
+function scrollChat(){ window.scrollTo(0, document.body.scrollHeight); }
+let aiInfo = null;
+async function getAiInfo(){
+  if (aiInfo) return aiInfo;
+  try { aiInfo = await (await fetch("/ai/info")).json(); } catch (e) { aiInfo = { engine: "free", system: "" }; }
+  return aiInfo;
+}
+// read an answer that arrives bit by bit, as plain text or OpenAI-style events
+async function readAnswer(r, onText){
+  const rd = r.body.getReader(), dec = new TextDecoder(), sse = /event-stream/.test(r.headers.get("content-type") || "");
+  let buf = "", all = "";
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    const chunk = dec.decode(value, { stream: true });
+    if (!sse) { all += chunk; onText(all); continue; }
+    buf += chunk; let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line.startsWith("data:") || line === "data: [DONE]") continue;
+      try { const d = JSON.parse(line.slice(5)).choices[0].delta; if (d && d.content) { all += d.content; onText(all); } } catch (e) {}
+    }
+  }
+  if (!sse) { try { const j = JSON.parse(all); if (j.choices) { all = j.choices[0].message.content; onText(all); } } catch (e) {} }
+  return all;
+}
+async function askFreeDirect(msgs, signal, onText){
+  const info = await getAiInfo();
+  const r = await fetch("https://text.pollinations.ai/openai", { method: "POST", signal, headers: { "content-type": "application/json" },
+    body: JSON.stringify({ model: "openai", stream: true, private: true, messages: [{ role: "system", content: info.system || "" }].concat(msgs) }) });
+  if (r.status === 429) { const e = new Error("The free AI is busy. Wait about 15 seconds and try again."); e.final = true; throw e; }
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return readAnswer(r, onText);
+}
+async function askAi(text){
+  text = text.trim(); if (!text || aiBusy) return;
+  if (!PROXY_MODE) { noServer(); return; }
+  chat.push({ role: "user", content: text }); saveChat();
+  $("hello").hidden = true; bubble("user", text);
+  const out = bubble("assistant", ""); out.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
+  $("aiq").value = ""; fitBox(); scrollChat();
+  const ctrl = new AbortController(); aiBusy = ctrl;
+  $("aisend").classList.add("stop"); $("aisend").setAttribute("aria-label", "Stop");
+  let answer = "";
+  const show = a => { answer = a; out.innerHTML = md(a); if (window.innerHeight + window.scrollY > document.body.scrollHeight - 160) scrollChat(); };
+  try {
+    const info = await getAiInfo();
+    let done = false;
+    if (info.engine === "free") {
+      try { await askFreeDirect(chat.slice(-20), ctrl.signal, show); done = answer.trim().length > 0; }
+      catch (e) { if (e.name === "AbortError" || e.final) throw e; /* blocked here: go through the server instead */ }
+    }
+    if (!done) {
+      const r = await fetch("/ai/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: chat }), signal: ctrl.signal });
+      if (!r.ok) { let m = "Something went wrong."; try { m = (await r.json()).error || m; } catch (e) {} throw new Error(m); }
+      await readAnswer(r, show);
+    }
+    if (!answer.trim()) throw new Error("The AI didn't answer. Try again.");
+    chat.push({ role: "assistant", content: answer }); saveChat();
+  } catch (e) {
+    if (e.name === "AbortError") { if (answer.trim()) { chat.push({ role: "assistant", content: answer + "\n\n*(stopped)*" }); saveChat(); out.innerHTML = md(answer + "\n\n*(stopped)*"); } else { out.remove(); chat.pop(); saveChat(); } }
+    else { out.remove(); bubble("error", e.message); chat.pop(); saveChat(); }
+  } finally {
+    aiBusy = null; $("aisend").classList.remove("stop"); $("aisend").setAttribute("aria-label", "Send");
+  }
+}
+function fitBox(){ const q = $("aiq"); q.style.height = "auto"; q.style.height = Math.min(180, q.scrollHeight) + "px"; }
+$("aiq").addEventListener("input", fitBox);
+$("aiq").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); askAi($("aiq").value); } });
+$("aiform").addEventListener("submit", e => { e.preventDefault(); if (aiBusy) aiBusy.abort(); else askAi($("aiq").value); });
+document.querySelectorAll(".sug").forEach(b => b.onclick = () => askAi(b.textContent));
+$("ainew").onclick = () => { if (aiBusy) aiBusy.abort(); chat = []; saveChat(); drawChat(); $("aiq").focus(); };
+function openAi(){ closeGame(); setActive(null); show("ai"); drawChat(); scrollChat(); setTimeout(() => $("aiq").focus(), 50); }
+$("s-ai").onclick = openAi;
+$("qai").onclick = openAi;
 
 // ---- keyboard: / to search, Ctrl+L for the address bar, Esc to go back ----
 document.addEventListener("keydown", e => {
