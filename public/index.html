@@ -221,9 +221,31 @@ body:not([data-view=home]) .scene,body.browsing .scene,body.playing .scene{displ
 .app .tip{position:absolute;left:46px;top:50%;transform:translateY(-50%);padding:5px 10px;border-radius:8px;background:#0f1a2d;border:1px solid #26375a;color:#e3ecff;font:600 .8rem Inter,system-ui,sans-serif;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:50}
 .app:hover .tip,.app:focus-visible .tip{opacity:1}
 .side{overflow:visible}
+
+/* ===== light mode (Chromebooks / low-power devices) ===== */
+body.lite *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.lite .twinkle,body.lite .lights{animation:none!important}
+body.lite .twinkle b{animation:none!important;opacity:.7}
+body.lite h1 .c{animation:none!important}
+body.lite h1 .c:nth-child(even){color:#c4dbff}
+body.lite .title-art{filter:none}
+body.lite .scene .bulb,body.lite .scene .starglow,body.lite .scene .treeglow,body.lite .scene .win{animation:none!important}
+body.lite .hsearch input,body.lite .qb,body.lite .tile,body.lite .card,body.lite .online{background:#0d1630}
+body.lite .card:hover,body.lite .tile:hover,body.lite .qb:hover{transform:none}
 </style>
 </head>
 <body>
+<script>
+// Light mode for Chromebooks and other low-power devices: fewer effects, so pages stay smooth.
+// Force it with ?effects=off (or back on with ?effects=on); the choice is remembered.
+(function(){
+  var want = null; try { want = new URLSearchParams(location.search).get("effects"); } catch (e) {}
+  try { if (want) localStorage.setItem("effects", want); else want = localStorage.getItem("effects"); } catch (e) {}
+  var weak = /CrOS/.test(navigator.userAgent) || (navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2);
+  window.LITE = want === "off" || (want !== "on" && !!weak);
+  if (window.LITE) document.body.classList.add("lite");
+})();
+</script>
 <script>
 // If this page ends up inside its own browser frame (for example after "Go back"), send the outer page home instead.
 (function(){ try { if (window.top !== window.self && window.parent.goHome && window.parent.location.origin === location.origin) {
@@ -394,14 +416,14 @@ const iconSrc = d => PROXY_MODE ? "/icon?d=" + encodeURIComponent(d) : "https://
     return out;
   }
   function paint(){
-    const dpr = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+    const dpr = window.LITE ? 1 : Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight;
     c.width = W * dpr; c.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0);
     // sky gradient
     const g = x.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, "#050816"); g.addColorStop(.55, "#0a1230"); g.addColorStop(1, "#141d45");
     x.fillStyle = g; x.fillRect(0, 0, W, H);
     // nebula at low resolution, then stretched (that softness is the point)
-    const k = 5, w = Math.ceil(W / k), h = Math.ceil(H / k);
+    const k = window.LITE ? 9 : 5, w = Math.ceil(W / k), h = Math.ceil(H / k);
     const n1 = noiseField(w, h, 1234567), n2 = noiseField(w, h, 7654321), n3 = noiseField(w, h, 3141592);
     const small = document.createElement("canvas"); small.width = w; small.height = h;
     const sx = small.getContext("2d"), img = sx.createImageData(w, h), d = img.data;
@@ -417,7 +439,7 @@ const iconSrc = d => PROXY_MODE ? "/icon?d=" + encodeURIComponent(d) : "https://
       d[i * 4 + 3] = al * 255;
     }
     sx.putImageData(img, 0, 0);
-    x.save(); x.filter = "blur(" + (k * 1.6) + "px)"; x.globalCompositeOperation = "screen";
+    x.save(); x.imageSmoothingQuality = "high"; if (!window.LITE) x.filter = "blur(" + (k * 1.6) + "px)"; x.globalCompositeOperation = "screen";
     x.drawImage(small, 0, 0, W, H); x.restore();
     // stars: lots of faint ones, more of them inside the nebula, a few bright ones
     let s = 99991; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -443,7 +465,7 @@ const iconSrc = d => PROXY_MODE ? "/icon?d=" + encodeURIComponent(d) : "https://
   let t = null; addEventListener("resize", () => { clearTimeout(t); t = setTimeout(paint, 200); });
   // a few stars that twinkle
   const tw = $("twinkle");
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0, n = window.LITE ? 10 : 26; i < n; i++) {
     const b = document.createElement("b");
     b.style.left = (Math.random() * 100) + "%"; b.style.top = (Math.random() * 85) + "%";
     b.style.animationDuration = (1.6 + Math.random() * 3) + "s"; b.style.animationDelay = (-Math.random() * 4) + "s";
@@ -468,7 +490,7 @@ const iconSrc = d => PROXY_MODE ? "/icon?d=" + encodeURIComponent(d) : "https://
 // falling snow
 (function(){
   const h = $("hearts");
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0, n = window.LITE ? 16 : 46; i < n; i++) {
     const s = document.createElement("i"), size = 3 + Math.random() * 6;
     s.style.left = Math.random() * 100 + "%";
     s.style.width = s.style.height = size + "px";

@@ -146,7 +146,8 @@ window.addEventListener("focusin",function(e){if(!ok&&isPw(e.target)){var el=e.t
 window.addEventListener("submit",function(e){var f=e.target;if(ok||!f||!f.querySelector)return;
   var pw=[].some.call(f.querySelectorAll("input[type=password]"),function(i){return i.value});
   if(pw){e.preventDefault();e.stopImmediatePropagation();ask(function(){f.requestSubmit?f.requestSubmit():f.submit()})}},true);
-noFill();document.addEventListener("DOMContentLoaded",noFill);new MutationObserver(noFill).observe(document.documentElement,{childList:true,subtree:true});
+var nfT=0;function noFillSoon(){if(nfT)return;nfT=setTimeout(function(){nfT=0;noFill()},700)}
+noFill();document.addEventListener("DOMContentLoaded",noFill);new MutationObserver(noFillSoon).observe(document.documentElement,{childList:true,subtree:true});
 })();</script>`;
 function rewriteHtml(html, base) {
   html = html
