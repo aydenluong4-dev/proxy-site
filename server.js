@@ -14,9 +14,9 @@ const AI_KEY = process.env.ANTHROPIC_API_KEY || '';
 const AI_MODEL = process.env.AI_MODEL || 'claude-haiku-5-5';
 // Groq: free key from console.groq.com, very fast. Used when there's no Claude key.
 const GROQ_KEY = process.env.GROQ_API_KEY || '';
-let GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+let GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
 // If Groq retires a model, pick the best one it offers right now (preferred names first).
-const GROQ_PREFER = [/llama-3\.3-70b/, /gpt-oss-120b/, /llama-4/, /llama-3\.\d+-70b/, /gpt-oss-20b/, /llama-3\.1-8b/, /qwen/, /llama/];
+const GROQ_PREFER = [/gpt-oss-120b/, /llama-3\.3-70b/, /llama-4/, /llama-3\.\d+-70b/, /gpt-oss-20b/, /llama-3\.1-8b/, /qwen/, /llama/];
 async function groqPickModel() {
   const r = await fetch('https://api.groq.com/openai/v1/models', { headers: { authorization: 'Bearer ' + GROQ_KEY }, signal: AbortSignal.timeout(8000) });
   if (!r.ok) return null;
@@ -789,6 +789,41 @@ async function streamOpenAiStyle(r, res) {     // pass along an OpenAI-style ans
     }
   }
 }
+// What to search for: the latest message, plus the earlier question when the latest one is a short follow-up
+// ("who's the best character?" after naming the show), so the search knows what it's about.
+function searchQuery(msgs) {
+  const users = msgs.filter(m => m.role === 'user').map(m => m.content.replace(/\s+/g, ' ').trim());
+  const last = users[users.length - 1] || '';
+  if (users.length > 1 && last.split(' ').length < 12) return (users[users.length - 2].slice(0, 120) + ' ' + last).slice(0, 200);
+  return last.slice(0, 200);
+}
+// Before answering, look the question up (fast Bing results) so answers about real, current things are right.
+async function webContext(q) {
+  q = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (q.length < 3) return '';
+  if (/^(hi|hey|hello|yo|sup|thanks|thank you|ok|okay|lol|bye)[!. ]*$/i.test(q)) return '';
+  try {
+    const r = await Promise.race([fastResults(q, 1), new Promise(ok => setTimeout(() => ok(null), 4000))]);
+    if (!r || !r.list || !r.list.length) return '';
+    return r.list.slice(0, 8).map((x, i) => `[${i + 1}] ${x.title} (${(() => { try { return new URL(x.link).hostname.replace(/^www\./, ''); } catch (e) { return x.link; } })()})\n${x.snippet}`).join('\n\n');
+  } catch (e) { return ''; }
+}
+function groundedSystem(ctx) {
+  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/New_York' });
+  let sys = AI_SYSTEM + '\n\nToday is ' + today + '. Be accurate: if you are not sure about something, say so instead of guessing, and never make up facts, numbers, quotes or links. ' +
+    'Only name characters, episodes, people or events you are confident really exist in what is being asked about; double-check names against the search results. ' +
+    'For opinion questions (best character, best episode, best game), say it depends on taste, then give the picks fans most often name, with a short reason for each, and your own pick if asked.';
+  if (ctx) sys += '\n\nHere are web search results for the latest question. Use them for facts about the real world, especially anything recent ' +
+    '(news, sports, prices, people, dates, versions). Prefer them over what you remember when they disagree. If you use them, mention the site name in parentheses, ' +
+    'like (wikipedia.org). If they are not relevant, ignore them. Do not mention that you were given search results unless asked.\n\n' + ctx;
+  return sys;
+}
+async function handleAiContext(req, res, url) {     // used by browsers that talk to the free AI directly
+  const ctx = await webContext(url.searchParams.get('q'));
+  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(JSON.stringify({ system: groundedSystem(ctx) }));
+}
+
 async function handleAiInfo(req, res) {
   res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
   res.end(JSON.stringify({ engine: AI_KEY ? 'claude' : GROQ_KEY ? 'groq' : 'free', system: AI_SYSTEM }));
@@ -807,16 +842,23 @@ async function handleAi(req, res) {
   const wait = aiAllowed(who);
   if (wait) return fail(429, 'You’ve hit the limit of ' + AI_PER_HOUR + ' AI messages an hour. Try again in about ' + wait + ' min.');
   const ctrl = new AbortController(); req.on('close', () => ctrl.abort());
+  const SYS = groundedSystem(await webContext(searchQuery(msgs)));
   if (!AI_KEY && GROQ_KEY) {                    // no Claude key, but a Groq key: fast and free
+    let effort = true;   // gpt-oss models think before answering: keep that short so answers come fast
     const call = model => fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', signal: ctrl.signal,
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + GROQ_KEY },
-      body: JSON.stringify({ model, stream: true, max_tokens: 1200, messages: [{ role: 'system', content: AI_SYSTEM }, ...msgs] }) });
+      body: JSON.stringify(Object.assign({ model, stream: true, temperature: 0.4, max_tokens: /gpt-oss/.test(model) ? 3000 : 1500,
+        messages: [{ role: 'system', content: SYS }, ...msgs] }, effort && /gpt-oss/.test(model) ? { reasoning_effort: 'medium' } : {})) });
     const errOf = async r => { try { const j = await r.json(); return (j.error && (j.error.message || j.error.code)) || ''; } catch (e) { return ''; } };
     let gr, msg = '';
     try {
       gr = await call(GROQ_MODEL);
-      if (gr.status === 404 || gr.status === 400) {       // model retired or renamed: switch to one Groq has now, then retry once
+      if (gr.status === 400) {                            // if Groq doesn't accept the thinking setting, try without it
         msg = await errOf(gr);
+        if (/reasoning/i.test(msg)) { effort = false; gr = await call(GROQ_MODEL); msg = ''; }
+      }
+      if (gr.status === 404 || gr.status === 400) {       // model retired or renamed: switch to one Groq has now, then retry once
+        if (!msg) msg = await errOf(gr);
         if (gr.status === 404 || /model/i.test(msg)) {
           const pick = await groqPickModel().catch(() => null);
           if (pick && pick !== GROQ_MODEL) { console.log('Groq model "' + GROQ_MODEL + '" unavailable (' + msg + '), switching to "' + pick + '"'); GROQ_MODEL = pick; gr = await call(GROQ_MODEL); msg = ''; }
@@ -838,7 +880,7 @@ async function handleAi(req, res) {
     let fr;
     try {
       fr = await fetch(FREE_AI, { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ model: 'openai', stream: true, private: true, messages: [{ role: 'system', content: AI_SYSTEM }, ...msgs] }) });
+        body: JSON.stringify({ model: 'openai', stream: true, private: true, messages: [{ role: 'system', content: SYS }, ...msgs] }) });
     } catch (e) { return fail(502, 'Couldn\u2019t reach the free AI right now. Try again in a moment.'); }
     if (!fr.ok) return fail(fr.status === 429 ? 429 : 502, fr.status === 429 ? 'The free AI is busy. Wait about 15 seconds and try again.' : 'The free AI had a problem (' + fr.status + '). Try again.');
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
@@ -849,7 +891,7 @@ async function handleAi(req, res) {
   try {
     r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctrl.signal,
       headers: { 'content-type': 'application/json', 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: AI_MODEL, max_tokens: 1200, system: AI_SYSTEM, messages: msgs, stream: true }) });
+      body: JSON.stringify({ model: AI_MODEL, max_tokens: 1500, temperature: 0.4, system: SYS, messages: msgs, stream: true }) });
   } catch (e) { return fail(502, 'Couldn’t reach the AI right now. Try again in a moment.'); }
   if (!r.ok) {
     let m = ''; try { m = (await r.json()).error.message; } catch (e) {}
@@ -975,6 +1017,7 @@ http.createServer(async (req, res) => {
     if (url.pathname === '/search') return await handleFast(req, res, url);
     if (url.pathname === '/ai/chat') return await handleAi(req, res);
     if (url.pathname === '/ai/info') return await handleAiInfo(req, res);
+    if (url.pathname === '/ai/context') return await handleAiContext(req, res, url);
     if (url.pathname === '/yt' || url.pathname.startsWith('/yt/')) return await handleYt(req, res, url);
     if (url.pathname === '/check') return await handleCheck(req, res);
     res.writeHead(404, { 'content-type': 'text/html' }); res.end(page('Not found', 'That page does not exist.'));
