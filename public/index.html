@@ -625,9 +625,13 @@ $("sframe").addEventListener("load", () => {
   frameNav++;
   try {
     const w = $("sframe").contentWindow;
-    if (w.location.pathname === "/yt" || w.location.pathname === "/yt/watch") {
-      const sp = new URL(w.location.href).searchParams, v = sp.get("v"), q = sp.get("q") || "";
-      setAddr(v ? "https://www.youtube.com/watch?v=" + v : "https://www.youtube.com/results?search_query=" + encodeURIComponent(q));
+    if (w.location.pathname === "/yt" || w.location.pathname.indexOf("/yt/") === 0) {
+      const sp = new URL(w.location.href).searchParams, v = sp.get("v"), q = sp.get("q") || "", list = sp.get("list");
+      const ch = w.location.pathname === "/yt/channel" ? sp.get("id") : null, tab = sp.get("tab");
+      setAddr(ch ? "https://www.youtube.com/channel/" + ch + (tab && tab !== "videos" ? "/" + tab : "")
+        : v ? "https://www.youtube.com/watch?v=" + v + (list ? "&list=" + list : "")
+        : w.location.pathname === "/yt/playlist" ? "https://www.youtube.com/playlist?list=" + list
+        : "https://www.youtube.com/results?search_query=" + encodeURIComponent(q));
       setTab((w.document.title || "YouTube").trim(), "youtube.com");
     }
     if (w.location.pathname === "/search") {

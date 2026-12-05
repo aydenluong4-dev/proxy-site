@@ -11,7 +11,7 @@ const PORT = process.env.PORT || 8080;
 const ACCESS_CODE = process.env.ACCESS_CODE || '';          // optional: require a code to use the site
 const ALLOW_PRIVATE = process.env.ALLOW_PRIVATE === '1';    // testing only
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
-const RAW_HOSTS = new Set(['cdn.jsdelivr.net', 'data.jsdelivr.com', 'cdnjs.cloudflare.com', 'unpkg.com', 'i.ytimg.com']);
+const RAW_HOSTS = new Set(['cdn.jsdelivr.net', 'data.jsdelivr.com', 'cdnjs.cloudflare.com', 'unpkg.com', 'i.ytimg.com', 'yt3.ggpht.com', 'yt3.googleusercontent.com']);
 
 // ---- safety: never let the proxy reach private or local addresses ----
 function isPrivateIp(ip) {
@@ -443,35 +443,150 @@ function ytRoute(u) {          // where a YouTube address should go on this site
   if (u.hostname === 'youtu.be') { const id = u.pathname.slice(1, 12); return /^[\w-]{11}$/.test(id) ? '/yt/watch?v=' + id : '/yt'; }
   const v = u.searchParams.get('v'); if (u.pathname === '/watch' && /^[\w-]{11}$/.test(v || '')) return '/yt/watch?v=' + v;
   const sh = /^\/shorts\/([\w-]{11})/.exec(u.pathname); if (sh) return '/yt/watch?v=' + sh[1];
+  const ch = /^\/channel\/(UC[\w-]{22})(?:\/(videos|shorts|streams|playlists))?/.exec(u.pathname); if (ch) return '/yt/channel?id=' + ch[1] + (ch[2] ? '&tab=' + ch[2] : '');
+  const pl = u.searchParams.get('list'); if (u.pathname === '/playlist' && /^[\w-]{10,64}$/.test(pl || '')) return '/yt/playlist?list=' + pl;
   const q = u.searchParams.get('search_query') || u.searchParams.get('q');
   return q ? '/yt?q=' + encodeURIComponent(q) : '/yt';
 }
-function ytVideos(data) {
-  const out = [], seen = new Set();
+const ytText = x => x ? (x.simpleText || x.content || (x.runs || []).map(r => r.text).join('')) : '';
+const ytImg = t => { const l = (t && t.thumbnails) || []; let u = l.length ? l[l.length - 1].url : ''; if (u.startsWith('//')) u = 'https:' + u; return u; };
+function ytParse(data) {
+  const videos = [], channels = [], shorts = [], playlists = [], seenV = new Set(), seenC = new Set(), seenS = new Set(), seenP = new Set();
+  let next = '';
   (function walk(o) {
-    if (!o || typeof o !== 'object' || out.length >= 40) return;
-    const v = o.videoRenderer;
-    if (v && v.videoId && !seen.has(v.videoId)) {
-      seen.add(v.videoId);
-      const t = x => x ? (x.simpleText || (x.runs || []).map(r => r.text).join('')) : '';
-      out.push({ id: v.videoId, title: t(v.title), channel: t(v.ownerText || v.longBylineText), length: t(v.lengthText),
-                 views: t(v.shortViewCountText || v.viewCountText), when: t(v.publishedTimeText), live: !v.lengthText && /watching/i.test(t(v.viewCountText)) });
+    if (!o || typeof o !== 'object') return;
+    const ci = o.continuationItemRenderer;     // the "load more" ticket for the next batch
+    if (ci) { const t = ((ci.continuationEndpoint || {}).continuationCommand || {}).token; if (t) next = t; }
+    const rs = o.reelItemRenderer;             // Shorts (older layout)
+    if (rs && rs.videoId && !seenS.has(rs.videoId)) { seenS.add(rs.videoId); shorts.push({ id: rs.videoId, title: ytText(rs.headline), views: ytText(rs.viewCountText) }); }
+    const sl = o.shortsLockupViewModel;        // Shorts (newer layout)
+    if (sl) {
+      const id = (((sl.onTap || {}).innertubeCommand || {}).reelWatchEndpoint || {}).videoId || ((sl.entityId || '').match(/[\w-]{11}$/) || [])[0];
+      const om = sl.overlayMetadata || {};
+      if (id && !seenS.has(id)) { seenS.add(id); shorts.push({ id, title: ytText(om.primaryText), views: ytText(om.secondaryText) }); }
+    }
+    const pr = o.gridPlaylistRenderer || o.playlistRenderer;   // playlists (older layout)
+    if (pr && pr.playlistId && !seenP.has(pr.playlistId)) {
+      seenP.add(pr.playlistId);
+      const th = ytImg(pr.thumbnail) || ytImg((pr.thumbnails || [])[0]);
+      playlists.push({ id: pr.playlistId, title: ytText(pr.title), count: ytText(pr.videoCountShortText || pr.videoCountText) || (pr.videoCount ? pr.videoCount + ' videos' : ''), img: th });
+    }
+    const pv = o.playlistVideoRenderer;        // videos inside a playlist
+    if (pv && pv.videoId && !seenV.has(pv.videoId)) {
+      seenV.add(pv.videoId);
+      const run = ((pv.shortBylineText || {}).runs || [])[0];
+      videos.push({ id: pv.videoId, title: ytText(pv.title), channel: ytText(pv.shortBylineText),
+        channelId: (run && run.navigationEndpoint && run.navigationEndpoint.browseEndpoint && run.navigationEndpoint.browseEndpoint.browseId) || '',
+        length: ytText(pv.lengthText), views: '', when: '', index: ytText(pv.index), live: false });
+    }
+    const v = o.videoRenderer || o.gridVideoRenderer;
+    if (v && v.videoId && !seenV.has(v.videoId) && videos.length < 40) {
+      seenV.add(v.videoId);
+      const own = v.ownerText || v.longBylineText || v.shortBylineText;
+      const run = own && own.runs && own.runs[0];
+      videos.push({ id: v.videoId, title: ytText(v.title), channel: ytText(own),
+        channelId: (run && run.navigationEndpoint && run.navigationEndpoint.browseEndpoint && run.navigationEndpoint.browseEndpoint.browseId) || '',
+        length: ytText(v.lengthText), views: ytText(v.shortViewCountText || v.viewCountText), when: ytText(v.publishedTimeText),
+        live: !v.lengthText && /watching/i.test(ytText(v.viewCountText)) });
+    }
+    const lk = o.lockupViewModel;      // YouTube's newer layout on some pages
+    if (lk && lk.contentId && /PLAYLIST/.test(lk.contentType || '') && !seenP.has(lk.contentId)) {
+      seenP.add(lk.contentId);
+      const md = (lk.metadata && lk.metadata.lockupMetadataViewModel) || {};
+      const img = JSON.stringify(lk.contentImage || {}).match(/"url":"(https:[^"]+)"/);
+      const cnt = JSON.stringify(lk.contentImage || {}).match(/"text":"(\d[\d,]* (?:videos?|episodes?|lessons?))"/);
+      playlists.push({ id: lk.contentId, title: ytText(md.title), count: cnt ? cnt[1] : '', img: img ? img[1] : '' });
+    }
+    if (lk && lk.contentId && /VIDEO/.test(lk.contentType || '') && !seenV.has(lk.contentId) && videos.length < 40) {
+      seenV.add(lk.contentId);
+      const md = (lk.metadata && lk.metadata.lockupMetadataViewModel) || {};
+      const rows = (((md.metadata || {}).contentMetadataViewModel || {}).metadataRows || []).map(r => (r.metadataParts || []).map(p => ytText(p.text)).join(' · '));
+      videos.push({ id: lk.contentId, title: ytText(md.title), channel: '', channelId: '', length: '', views: rows.join(' · '), when: '', live: false });
+    }
+    const c = o.channelRenderer;
+    if (c && c.channelId && !seenC.has(c.channelId) && channels.length < 12) {
+      seenC.add(c.channelId);
+      // YouTube moved the @handle into the subscriber field and the subscriber count into the video-count field
+      const a = ytText(c.subscriberCountText), b = ytText(c.videoCountText);
+      const handle = a.startsWith('@') ? a : '';
+      const subs = /subscriber/i.test(b) ? b : /subscriber/i.test(a) ? a : '';
+      channels.push({ id: c.channelId, name: ytText(c.title), img: ytImg(c.thumbnail), handle, subs, about: ytText(c.descriptionSnippet) });
     }
     for (const k in o) walk(o[k]);
   })(data);
-  return out;
+  return { videos, channels, shorts, playlists, next };
 }
-async function ytSearch(q) {
-  const key = 'yt:' + q, hit = cacheGet(key); if (hit) return hit.out;
-  const u = 'https://www.youtube.com/results?hl=en&gl=US&search_query=' + encodeURIComponent(q);
+function ytData(html) {
+  const m = /var ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/.exec(html) || /ytInitialData"\]\s*=\s*(\{[\s\S]*?\});/.exec(html);
+  if (!m) throw new Error('YouTube did not send results');
+  return JSON.parse(m[1]);
+}
+let ytVer = '2.20251201.01.00';
+async function ytGet(u) {
   await checkTarget(new URL(u));
   const r = await fetch(u, { headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', cookie: 'CONSENT=YES+1; SOCS=CAI' }, signal: AbortSignal.timeout(12000) });
   const html = await r.text();
-  const m = /var ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/.exec(html) || /ytInitialData"\]\s*=\s*(\{[\s\S]*?\});/.exec(html);
-  if (!m) throw new Error('YouTube did not send results');
-  const list = ytVideos(JSON.parse(m[1]));
-  if (list.length) cachePut(key, 200, list);
-  return list;
+  const ver = /"INNERTUBE_CLIENT_VERSION":"([\d.]+)"/.exec(html); if (ver) ytVer = ver[1];
+  return html;
+}
+// the next batch of videos/shorts/playlists, using the "load more" ticket from the previous batch
+async function ytMore(token) {
+  const key = 'ytm:' + token, hit = cacheGet(key); if (hit) return hit.out;
+  const u = 'https://www.youtube.com/youtubei/v1/browse?prettyPrint=false';
+  await checkTarget(new URL(u));
+  const r = await fetch(u, { method: 'POST', signal: AbortSignal.timeout(12000),
+    headers: { 'content-type': 'application/json', 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', cookie: 'CONSENT=YES+1; SOCS=CAI',
+               origin: 'https://www.youtube.com', 'x-youtube-client-name': '1', 'x-youtube-client-version': ytVer },
+    body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: ytVer, hl: 'en', gl: 'US' } }, continuation: token }) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const out = ytParse(await r.json());
+  cachePut(key, 200, out);
+  return out;
+}
+async function ytSearch(q) {
+  const key = 'yt:' + q, hit = cacheGet(key); if (hit) return hit.out.videos;
+  const r = await ytSearchAll(q); return r.videos;
+}
+async function ytSearchAll(q) {
+  const key = 'yt2:' + q, hit = cacheGet(key); if (hit) return hit.out;
+  const base = 'https://www.youtube.com/results?hl=en&gl=US&search_query=' + encodeURIComponent(q);
+  // two searches at once: normal results, and channels only (sp=EgIQAg is YouTube's "Channels" filter)
+  const [main, chan] = await Promise.allSettled([ytGet(base).then(h => ytParse(ytData(h))), ytGet(base + '&sp=EgIQAg%253D%253D').then(h => ytParse(ytData(h)))]);
+  if (main.status !== 'fulfilled') throw main.reason;
+  const out = { videos: main.value.videos, channels: main.value.channels.slice() };
+  if (chan.status === 'fulfilled') for (const c of chan.value.channels) if (!out.channels.some(x => x.id === c.id)) out.channels.push(c);
+  out.channels = out.channels.slice(0, 8);
+  if (out.videos.length || out.channels.length) cachePut(key, 200, out);
+  return out;
+}
+const YT_TABS = { videos: 'Videos', shorts: 'Shorts', streams: 'Live', playlists: 'Playlists' };
+async function ytChannel(id, tab) {
+  const key = 'ytc:' + id + ':' + tab, hit = cacheGet(key); if (hit) return hit.out;
+  const html = await ytGet('https://www.youtube.com/channel/' + id + '/' + tab + '?hl=en&gl=US');
+  const data = ytData(html), md = (data.metadata && data.metadata.channelMetadataRenderer) || {};
+  const parsed = ytParse(data);
+  let videos = parsed.videos;
+  if (tab === 'videos' && !videos.length) {        // backup: the channel's public feed of its newest uploads
+    try {
+      const xml = await ytGet('https://www.youtube.com/feeds/videos.xml?channel_id=' + id);
+      videos = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(m => ({ id: (/<yt:videoId>([\w-]{11})</.exec(m[1]) || [])[1], title: ent((/<title>([\s\S]*?)<\/title>/.exec(m[1]) || [])[1] || ''), channel: md.title || '', channelId: id, length: '', views: '', when: ((/<published>(\d{4}-\d\d-\d\d)/.exec(m[1]) || [])[1]) || '' })).filter(v => v.id);
+    } catch (e) {}
+  }
+  let subs = '';
+  const sm = /"(\d[\d.,]*[KMB]? subscribers)"/.exec(html); if (sm) subs = sm[1];
+  const out = { id, tab, name: md.title || 'Channel', img: ytImg(md.avatar), about: md.description || '', handle: ((md.vanityChannelUrl || '').match(/@[\w.-]+/) || [''])[0], subs,
+    videos: videos.map(v => ({ ...v, channel: v.channel || md.title || '', channelId: v.channelId || id })), shorts: parsed.shorts, playlists: parsed.playlists, next: parsed.next };
+  cachePut(key, 200, out);
+  return out;
+}
+async function ytPlaylist(list) {
+  const key = 'ytp:' + list, hit = cacheGet(key); if (hit) return hit.out;
+  const html = await ytGet('https://www.youtube.com/playlist?hl=en&gl=US&list=' + list);
+  const data = ytData(html), parsed = ytParse(data);
+  const t = JSON.stringify((data.metadata || {}).playlistMetadataRenderer || {}).match(/"title":"((?:[^"\\]|\\.)*)"/) || JSON.stringify(data.header || {}).match(/"(?:content|simpleText)":"((?:[^"\\]|\\.)*)"/);
+  const out = { list, title: t ? JSON.parse('"' + t[1] + '"') : 'Playlist', videos: parsed.videos, next: parsed.next };
+  cachePut(key, 200, out);
+  return out;
 }
 const YT_PAGE = (title, q, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
 <style>*{box-sizing:border-box}body{margin:0;background:#0b1222;color:#e3ecff;font:15px/1.45 Inter,"Segoe UI",system-ui,sans-serif}
@@ -497,13 +612,60 @@ h1{font-size:1.2rem;margin:12px 0 4px}
 .side .v b{margin-top:0;font-size:.88rem}
 .note{color:#93a6cc;font-size:.85rem}
 .none{text-align:center;color:#93a6cc;padding:40px 0}
+h3{margin:4px 0 12px;font-size:1rem;color:#cfe0ff;font-weight:600}
+.chans{display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;margin-bottom:22px;scrollbar-width:thin}
+.ch{flex:none;width:170px;padding:16px 12px 14px;border-radius:14px;background:#0f1a2d;border:1px solid #1c2a44;text-align:center;transition:border-color .15s}
+.ch:hover{border-color:#4a6aa8}
+.ch .av{width:76px;height:76px;margin:0 auto 10px;border-radius:50%;overflow:hidden;background:#24365a;display:grid;place-items:center;font-size:1.6rem;font-weight:700;color:#cfe0ff}
+.ch .av img{width:100%;height:100%;object-fit:cover}
+.ch b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch span{display:block;color:#93a6cc;font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chead{display:flex;align-items:center;gap:18px;margin:6px 0 22px;padding:18px;border-radius:16px;background:#0f1a2d;border:1px solid #1c2a44}
+.chead .av{width:96px;height:96px;flex:none;border-radius:50%;overflow:hidden;background:#24365a;display:grid;place-items:center;font-size:2rem;font-weight:700}
+.chead .av img{width:100%;height:100%;object-fit:cover}
+.chead h1{margin:0 0 4px}
+.chead p{margin:0;color:#93a6cc;font-size:.88rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+a.cl{color:#93a6cc}a.cl:hover{color:#cfe0ff;text-decoration:underline}
+.tabs{display:flex;gap:8px;margin:-8px 0 20px;flex-wrap:wrap}
+.tabs a{padding:8px 16px;border-radius:999px;background:#0f1a2d;border:1px solid #1c2a44;color:#cfe0ff;font-weight:600;font-size:.9rem}
+.tabs a:hover{border-color:#4a6aa8}.tabs a.on{background:#2559b0;border-color:#2559b0;color:#fff}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px 12px}
+.s .th{aspect-ratio:9/16;border-radius:12px;overflow:hidden;background:#16223f}
+.s img{width:100%;height:100%;object-fit:cover;display:block}
+.s b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:8px 0 2px;font-weight:600;font-size:.9rem;line-height:1.35}
+.s span{color:#93a6cc;font-size:.8rem}
+.p .th{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#16223f}
+.p .th::after{content:"";position:absolute;left:8%;right:8%;top:-6px;height:8px;border-radius:6px 6px 0 0;background:#2a3d63}
+.p img{width:100%;height:100%;object-fit:cover;display:block}
+.p .cnt{position:absolute;right:0;top:0;bottom:0;width:38%;background:rgba(6,10,25,.78);display:grid;place-items:center;text-align:center;font-weight:600;font-size:.82rem;padding:6px}
+.p b{display:block;margin:8px 0 0;font-weight:600}
+.v .idx{color:#93a6cc;font-size:.8rem}
+.morebox{text-align:center;margin:24px 0 0}
+.morebox button[disabled]{opacity:.6;cursor:default}
+.plhead{margin:0 0 18px}.plhead h1{margin:0 0 4px}
 @media (max-width:900px){.watch{grid-template-columns:1fr}}
 </style></head><body><main>
 <form action="/yt" method="get"><input name="q" value="${esc(q || '')}" placeholder="Search YouTube" aria-label="Search YouTube" autocomplete="off"><button>Search</button></form>
 ${body}</main>
-<script>document.querySelectorAll("img[data-id]").forEach(function(i){i.onerror=function(){if(i.dataset.f){i.style.visibility="hidden";return}i.dataset.f=1;i.src="/raw?url="+encodeURIComponent("https://i.ytimg.com/vi/"+i.dataset.id+"/mqdefault.jpg")}})</script>
+<script>
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("button[data-more]");if(!b)return;
+  b.disabled=true;b.textContent="Loading...";
+  fetch("/yt/more?t="+encodeURIComponent(b.dataset.more)+(b.dataset.list?"&list="+encodeURIComponent(b.dataset.list):"")).then(function(r){return r.json()}).then(function(d){
+    var g=document.getElementById(b.dataset.target);g.insertAdjacentHTML("beforeend",d.html||"");
+    g.querySelectorAll("img[data-id]:not([data-w])").forEach(function(i){i.dataset.w=1;i.onerror=function(){if(i.dataset.f){i.style.visibility="hidden";return}i.dataset.f=1;i.src="/raw?url="+encodeURIComponent("https://i.ytimg.com/vi/"+i.dataset.id+"/mqdefault.jpg")}});
+    if(d.next&&d.html){b.dataset.more=d.next;b.disabled=false;b.textContent="Load more"}else b.parentNode.remove();
+  }).catch(function(){b.disabled=false;b.textContent="Couldn't load. Try again"});
+});
+document.querySelectorAll("img[data-av]").forEach(function(i){i.onerror=function(){if(i.dataset.f){i.remove();return}i.dataset.f=1;i.src="/raw?url="+encodeURIComponent(i.src)}});
+document.querySelectorAll("img[data-id]").forEach(function(i){i.onerror=function(){if(i.dataset.f){i.style.visibility="hidden";return}i.dataset.f=1;i.src="/raw?url="+encodeURIComponent("https://i.ytimg.com/vi/"+i.dataset.id+"/mqdefault.jpg")}})</script>
 </body></html>`;
-const ytCard = (v, q) => `<a class="v" href="/yt/watch?v=${v.id}${q ? '&q=' + encodeURIComponent(q) : ''}"><div class="th"><img loading="lazy" alt="" data-id="${v.id}" src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg">${v.live ? '<span class="len live">LIVE</span>' : v.length ? `<span class="len">${esc(v.length)}</span>` : ''}</div><div><b>${esc(v.title)}</b><span>${esc(v.channel)}</span><span>${esc([v.views, v.when].filter(Boolean).join(' · '))}</span></div></a>`;
+const ytCard = (v, q) => `<div class="v"><a href="/yt/watch?v=${v.id}${q ? '&q=' + encodeURIComponent(q) : ''}${v.channelId ? '&c=' + v.channelId : ''}"><div class="th"><img loading="lazy" alt="" data-id="${v.id}" src="https://i.ytimg.com/vi/${v.id}/mqdefault.jpg">${v.live ? '<span class="len live">LIVE</span>' : v.length ? `<span class="len">${esc(v.length)}</span>` : ''}</div></a><div><a href="/yt/watch?v=${v.id}${q ? '&q=' + encodeURIComponent(q) : ''}${v.channelId ? '&c=' + v.channelId : ''}"><b>${esc(v.title)}</b></a>${v.channel ? (v.channelId ? `<span><a class="cl" href="/yt/channel?id=${v.channelId}">${esc(v.channel)}</a></span>` : `<span>${esc(v.channel)}</span>`) : ''}<span>${esc([v.views, v.when].filter(Boolean).join(' · '))}</span></div></div>`;
+const shortCard = v => `<a class="s" href="/yt/watch?v=${v.id}&short=1"><div class="th"><img loading="lazy" alt="" data-id="${v.id}" src="https://i.ytimg.com/vi/${v.id}/oardefault.jpg" onerror="if(!this.dataset.m){this.dataset.m=1;this.src='https://i.ytimg.com/vi/${v.id}/mqdefault.jpg'}"></div><b>${esc(v.title)}</b><span>${esc(v.views)}</span></a>`;
+const plCard = p => `<a class="p" href="/yt/playlist?list=${encodeURIComponent(p.id)}"><div class="th">${p.img ? `<img loading="lazy" alt="" data-av="1" src="${esc(p.img)}">` : ''}<div class="cnt">${esc(p.count || 'Playlist')}</div></div><b>${esc(p.title)}</b></a>`;
+const plVidCard = (v, list) => ytCard(v, '').replace(/href="\/yt\/watch\?v=([\w-]{11})/g, (m, id) => 'href="/yt/watch?v=' + id + '&list=' + encodeURIComponent(list));
+const moreBtn = (next, target, list) => next ? `<div class="morebox"><button type="button" data-more="${esc(next)}" data-target="${target}"${list ? ` data-list="${esc(list)}"` : ''}>Load more</button></div>` : '';
+const avatar = (img, name) => img ? `<img alt="" referrerpolicy="no-referrer" data-av="1" src="${esc(img)}">` : esc((name || '?')[0]);
+const chCard = c => `<a class="ch" href="/yt/channel?id=${c.id}"><div class="av">${avatar(c.img, c.name)}</div><b>${esc(c.name)}</b>${c.handle ? `<span>${esc(c.handle)}</span>` : ''}${c.subs ? `<span>${esc(c.subs)}</span>` : ''}</a>`;
 async function handleYt(req, res, url) {
   const q = (url.searchParams.get('q') || '').trim().slice(0, 200);
   if (url.pathname === '/yt/watch') {
@@ -511,17 +673,57 @@ async function handleYt(req, res, url) {
     if (!/^[\w-]{11}$/.test(id)) { res.writeHead(302, { location: '/yt' }); return res.end(); }
     let list = []; try { if (q) list = (await ytSearch(q)).filter(v => v.id !== id).slice(0, 20); } catch (e) {}
     const cur = q ? ((await ytSearch(q).catch(() => [])).find(v => v.id === id)) : null;
-    const body = `<div class="watch"><div><div class="player"><iframe src="https://www.youtube.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="Video"></iframe></div>
-${cur ? `<h1>${esc(cur.title)}</h1><p class="note">${esc([cur.channel, cur.views, cur.when].filter(Boolean).join(' · '))}</p>` : ''}
+    const body = `<div class="watch"><div><div class="player"><iframe src="https://www.youtube.com/embed/${id}?autoplay=1&rel=0&modestbranding=1&playsinline=1${/^[\w-]{10,64}$/.test(url.searchParams.get('list') || '') ? '&list=' + url.searchParams.get('list') : ''}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="Video"></iframe></div>
+${cur ? `<h1>${esc(cur.title)}</h1><p class="note">${cur.channelId ? `<a class="cl" href="/yt/channel?id=${cur.channelId}">${esc(cur.channel)}</a>` : esc(cur.channel)}${[cur.views, cur.when].filter(Boolean).length ? ' · ' + esc([cur.views, cur.when].filter(Boolean).join(' · ')) : ''}</p>` : (url.searchParams.get('c') || '').match(/^UC[\w-]{22}$/) ? `<p class="note"><a class="cl" href="/yt/channel?id=${url.searchParams.get('c')}">Go to channel</a></p>` : ''}
 <p class="note">If it says the video can't play here, its uploader only allows it on YouTube itself.</p></div>
 <div class="side">${list.map(v => ytCard(v, q)).join('')}</div></div>`;
     return sendText(req, res, 200, 'text/html; charset=utf-8', YT_PAGE(cur ? cur.title : 'YouTube', q, body));
   }
+  if (url.pathname === '/yt/more') {
+    const t = url.searchParams.get('t') || '', list = url.searchParams.get('list') || '';
+    if (!/^[\w%=-]{20,3000}$/.test(t)) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end('{"html":""}'); }
+    let html = '', next = '';
+    try {
+      const r = await ytMore(t); next = r.next;
+      html = r.videos.map(v => list ? plVidCard(v, list) : ytCard(v, '')).join('') + r.shorts.map(shortCard).join('') + r.playlists.map(plCard).join('');
+    } catch (e) {}
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    return res.end(JSON.stringify({ html, next }));
+  }
+  if (url.pathname === '/yt/channel') {
+    const id = url.searchParams.get('id') || '';
+    const tab = YT_TABS[url.searchParams.get('tab')] ? url.searchParams.get('tab') : 'videos';
+    if (!/^UC[\w-]{22}$/.test(id)) { res.writeHead(302, { location: '/yt' }); return res.end(); }
+    let body, title = 'YouTube';
+    try {
+      const c = await ytChannel(id, tab); title = c.name;
+      const tabs = `<div class="tabs">${Object.entries(YT_TABS).map(([k, n]) => `<a href="/yt/channel?id=${id}&tab=${k}"${k === tab ? ' class="on"' : ''}>${n}</a>`).join('')}</div>`;
+      let list;
+      if (tab === 'shorts') list = c.shorts.length ? `<div class="sgrid" id="g">${c.shorts.map(shortCard).join('')}</div>` : '';
+      else if (tab === 'playlists') list = c.playlists.length ? `<div class="grid" id="g">${c.playlists.map(plCard).join('')}</div>` : '';
+      else list = c.videos.length ? `<div class="grid" id="g">${c.videos.map(v => ytCard(v, '')).join('')}</div>` : '';
+      body = `<div class="chead"><div class="av">${avatar(c.img, c.name)}</div><div><h1>${esc(c.name)}</h1><p>${esc([c.handle, c.subs].filter(Boolean).join(' · '))}</p>${c.about ? `<p>${esc(c.about)}</p>` : ''}</div></div>` + tabs +
+        (list ? list + moreBtn(c.next, 'g') : `<p class="none">This channel has no ${YT_TABS[tab].toLowerCase()} to show.</p>`);
+    } catch (e) { body = `<p class="none">Couldn't load this channel right now (${esc(e.message)}).</p>`; }
+    return sendText(req, res, 200, 'text/html; charset=utf-8', YT_PAGE(title, '', body));
+  }
+  if (url.pathname === '/yt/playlist') {
+    const list = url.searchParams.get('list') || '';
+    if (!/^[\w-]{10,64}$/.test(list)) { res.writeHead(302, { location: '/yt' }); return res.end(); }
+    let body, title = 'Playlist';
+    try {
+      const pl = await ytPlaylist(list); title = pl.title;
+      body = `<div class="plhead"><h1>${esc(pl.title)}</h1><p class="note">${pl.videos.length ? 'Pick a video. The rest of the playlist plays after it.' : ''}</p></div>` +
+        (pl.videos.length ? `<div class="grid" id="g">${pl.videos.map(v => plVidCard(v, list)).join('')}</div>` + moreBtn(pl.next, 'g', list) : '<p class="none">This playlist is empty or private.</p>');
+    } catch (e) { body = `<p class="none">Couldn't load this playlist right now (${esc(e.message)}).</p>`; }
+    return sendText(req, res, 200, 'text/html; charset=utf-8', YT_PAGE(title, '', body));
+  }
   if (!q) return sendText(req, res, 200, 'text/html; charset=utf-8', YT_PAGE('YouTube', '', '<p class="none">Search for videos above.</p>'));
   let body;
   try {
-    const list = await ytSearch(q);
-    body = list.length ? `<div class="grid">${list.map(v => ytCard(v, q)).join('')}</div>` : '<p class="none">No videos found.</p>';
+    const r = await ytSearchAll(q);
+    body = (r.channels.length ? `<h3>Channels</h3><div class="chans">${r.channels.map(chCard).join('')}</div>` : '') +
+      (r.videos.length ? `<h3>Videos</h3><div class="grid">${r.videos.map(v => ytCard(v, q)).join('')}</div>` : '<p class="none">No videos found.</p>');
   } catch (e) { body = `<p class="none">Couldn't get YouTube results right now (${esc(e.message)}). Try again in a moment.</p>`; }
   sendText(req, res, 200, 'text/html; charset=utf-8', YT_PAGE(q + ' - YouTube', q, body));
 }
@@ -622,7 +824,7 @@ http.createServer(async (req, res) => {
     if (url.pathname === '/ping') return handlePing(req, res, url);
     if (url.pathname === '/warm') return handleWarm(req, res, url);
     if (url.pathname === '/search') return await handleFast(req, res, url);
-    if (url.pathname === '/yt' || url.pathname === '/yt/watch') return await handleYt(req, res, url);
+    if (url.pathname === '/yt' || url.pathname.startsWith('/yt/')) return await handleYt(req, res, url);
     if (url.pathname === '/check') return await handleCheck(req, res);
     res.writeHead(404, { 'content-type': 'text/html' }); res.end(page('Not found', 'That page does not exist.'));
   } catch (e) {
