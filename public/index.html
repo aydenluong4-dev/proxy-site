@@ -248,6 +248,10 @@ body.lite .card:hover,body.lite .tile:hover,body.lite .qb:hover{transform:none}
 .m.bot pre{background:#070d1c;border:1px solid #1c2a44;border-radius:10px;padding:10px 12px;overflow:auto;margin:.4em 0 .7em}
 .m.bot pre code{background:none;padding:0}
 .m.bot h3,.m.bot h4{margin:.4em 0 .3em;font-size:1rem}
+.m.bot .tbl{overflow-x:auto;margin:.3em 0 .7em}
+.m.bot table{border-collapse:collapse;font-size:.9rem;min-width:60%}
+.m.bot th,.m.bot td{border:1px solid #26375a;padding:6px 10px;text-align:left;vertical-align:top}
+.m.bot th{background:#16233d;color:#cfe0ff;font-weight:600}
 .m.err{align-self:center;background:#2a1520;border:1px solid #5a2a3a;color:#ffc7d3;font-size:.88rem}
 .m .dots{display:inline-flex;gap:4px}.m .dots i{width:6px;height:6px;border-radius:50%;background:#8fb6ec;animation:dot 1s infinite alternate}
 .m .dots i:nth-child(2){animation-delay:.2s}.m .dots i:nth-child(3){animation-delay:.4s}
@@ -885,14 +889,23 @@ function md(src){
   const blocks = [];
   let s = escHtml(src).replace(/```[\w-]*\n?([\s\S]*?)(```|$)/g, (m, code) => { blocks.push("<pre><code>" + code.replace(/\n$/, "") + "</code></pre>"); return "\u0000" + (blocks.length - 1) + "\u0000"; });
   s = s.replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>");
-  const out = []; let list = null;
+  const out = []; let list = null, table = null;
+  const cells = l => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+  const endTable = () => { if (table) { out.push("<div class=\"tbl\"><table>" + table.map((r, i) => "<tr>" + r.map(c => i === 0 ? "<th>" + c + "</th>" : "<td>" + c + "</td>").join("") + "</tr>").join("") + "</table></div>"); table = null; } };
   s.split("\n").forEach(line => {
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      if (list) { out.push("</" + list.tag + ">"); list = null; }
+      if (/^\s*\|[\s:|-]+\|\s*$/.test(line)) return;          // the |---|---| divider row
+      (table = table || []).push(cells(line)); return;
+    }
+    endTable();
     const ul = /^\s*[-*•]\s+(.*)/.exec(line), ol = /^\s*\d+[.)]\s+(.*)/.exec(line), h = /^#{1,4}\s+(.*)/.exec(line);
     if (ul || ol) { const tag = ul ? "ul" : "ol"; if (!list || list.tag !== tag) { if (list) out.push("</" + list.tag + ">"); list = { tag }; out.push("<" + tag + ">"); } out.push("<li>" + (ul || ol)[1] + "</li>"); return; }
     if (list) { out.push("</" + list.tag + ">"); list = null; }
     if (h) out.push("<h4>" + h[1] + "</h4>"); else if (line.trim()) out.push("<p>" + line + "</p>"); else out.push("");
   });
   if (list) out.push("</" + list.tag + ">");
+  endTable();
   return out.join("").replace(/<p>\u0000(\d+)\u0000<\/p>|\u0000(\d+)\u0000/g, (m, a, b) => blocks[a || b]);
 }
 function bubble(role, text){
@@ -935,9 +948,12 @@ async function askFreeDirect(msgs, signal, onText){
   const users = msgs.filter(m => m.role === "user").map(m => m.content.replace(/\s+/g, " ").trim());
   let sq = users[users.length - 1] || "";
   if (users.length > 1 && sq.split(" ").length < 12) sq = users[users.length - 2].slice(0, 120) + " " + sq;
-  try { system = (await (await fetch("/ai/context?q=" + encodeURIComponent(sq.slice(0, 200)), { signal })).json()).system || system; } catch (e) { if (e.name === "AbortError") throw e; }
+  let sources = "";
+  try { const c = await (await fetch("/ai/context?q=" + encodeURIComponent(sq.slice(0, 200)), { signal })).json(); system = c.system || system; sources = c.sources || ""; } catch (e) { if (e.name === "AbortError") throw e; }
+  const send = msgs.slice();
+  if (sources) send[send.length - 1] = { role: "user", content: send[send.length - 1].content + "\n\n<reference_material>\n" + sources + "\n</reference_material>" };
   const r = await fetch("https://text.pollinations.ai/openai", { method: "POST", signal, headers: { "content-type": "application/json" },
-    body: JSON.stringify({ model: "openai", stream: true, private: true, messages: [{ role: "system", content: system }].concat(msgs) }) });
+    body: JSON.stringify({ model: "openai", stream: true, private: true, messages: [{ role: "system", content: system }].concat(send) }) });
   if (r.status === 429) { const e = new Error("The free AI is busy. Wait about 15 seconds and try again."); e.final = true; throw e; }
   if (!r.ok) throw new Error("HTTP " + r.status);
   return readAnswer(r, onText);

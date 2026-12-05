@@ -798,30 +798,64 @@ function searchQuery(msgs) {
   return last.slice(0, 200);
 }
 // Before answering, look the question up (fast Bing results) so answers about real, current things are right.
+// Wikipedia: real article text (much better than search previews for shows, games, people and places)
+async function wikiJson(params) {
+  const u = 'https://en.wikipedia.org/w/api.php?format=json&formatversion=2&origin=*&' + params;
+  const r = await fetch(u, { headers: { 'user-agent': '100GirlfriendsProxy/1.0 (school project)' }, signal: AbortSignal.timeout(5000) });
+  return r.ok ? r.json() : null;
+}
+async function wikiFind(q) {
+  const d = await wikiJson('action=query&list=search&srlimit=3&srsearch=' + encodeURIComponent(q));
+  return ((d && d.query && d.query.search) || []).map(x => x.title);
+}
+async function wikiText(title, max) {
+  const d = await wikiJson('action=query&prop=extracts&explaintext=1&exsectionformat=plain&redirects=1&titles=' + encodeURIComponent(title));
+  const pg = d && d.query && d.query.pages && d.query.pages[0];
+  if (!pg || !pg.extract) return '';
+  return pg.extract.replace(/\n{3,}/g, '\n\n').slice(0, max);
+}
+async function wikiContext(q) {
+  const topic = q.replace(/^(who|what|which|where|when|why|how)('s| is| are| was| were| do| does| did)?\s+/i, '')
+                 .replace(/\b(the best|best|favorite|favourite|in the anime|in the show|in the game|tell me about|explain)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  const wantsCast = /character|girlfriend|boyfriend|cast|member|who('s| is| are)|villain|hero|main/i.test(q);
+  const searches = [wikiFind(topic || q)];
+  if (wantsCast) searches.push(wikiFind((topic || q) + ' list of characters'));
+  const found = await Promise.all(searches.map(p => p.catch(() => [])));
+  const titles = [];
+  const main = found[0][0]; if (main) titles.push(main);
+  if (wantsCast) { const cast = [...(found[1] || []), ...found[0]].find(t => /characters/i.test(t)); if (cast && !titles.includes(cast)) titles.push(cast); }
+  const texts = await Promise.all(titles.map((t, n) => wikiText(t, n === 0 ? 3500 : 6000).catch(() => '')));
+  return titles.map((t, n) => texts[n] ? 'Wikipedia: "' + t + '"\n' + texts[n] : '').filter(Boolean).join('\n\n');
+}
 async function webContext(q) {
   q = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 200);
   if (q.length < 3) return '';
   if (/^(hi|hey|hello|yo|sup|thanks|thank you|ok|okay|lol|bye)[!. ]*$/i.test(q)) return '';
-  try {
-    const r = await Promise.race([fastResults(q, 1), new Promise(ok => setTimeout(() => ok(null), 4000))]);
-    if (!r || !r.list || !r.list.length) return '';
-    return r.list.slice(0, 8).map((x, i) => `[${i + 1}] ${x.title} (${(() => { try { return new URL(x.link).hostname.replace(/^www\./, ''); } catch (e) { return x.link; } })()})\n${x.snippet}`).join('\n\n');
-  } catch (e) { return ''; }
+  const limit = p => Promise.race([p.catch(() => null), new Promise(ok => setTimeout(() => ok(null), 5000))]);
+  const [r, wiki] = await Promise.all([limit(fastResults(q, 1)), limit(wikiContext(q))]);
+  const parts = [];
+  if (wiki) parts.push(wiki);
+  if (r && r.list && r.list.length) parts.push('Web search results:\n' + r.list.slice(0, 8).map((x, i) => `[${i + 1}] ${x.title} (${(() => { try { return new URL(x.link).hostname.replace(/^www\./, ''); } catch (e) { return x.link; } })()})\n${x.snippet}`).join('\n\n'));
+  return parts.join('\n\n---\n\n');
 }
-function groundedSystem(ctx) {
+function groundedSystem() {
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/New_York' });
-  let sys = AI_SYSTEM + '\n\nToday is ' + today + '. Be accurate: if you are not sure about something, say so instead of guessing, and never make up facts, numbers, quotes or links. ' +
-    'Only name characters, episodes, people or events you are confident really exist in what is being asked about; double-check names against the search results. ' +
-    'For opinion questions (best character, best episode, best game), say it depends on taste, then give the picks fans most often name, with a short reason for each, and your own pick if asked.';
-  if (ctx) sys += '\n\nHere are web search results for the latest question. Use them for facts about the real world, especially anything recent ' +
-    '(news, sports, prices, people, dates, versions). Prefer them over what you remember when they disagree. If you use them, mention the site name in parentheses, ' +
-    'like (wikipedia.org). If they are not relevant, ignore them. Do not mention that you were given search results unless asked.\n\n' + ctx;
-  return sys;
+  return AI_SYSTEM + '\n\nToday is ' + today + '. Be accurate: if you are not sure about something, say so instead of guessing, and never make up facts, numbers, quotes or links. ' +
+    'Messages may come with reference material (Wikipedia text and web search results) attached below the question. For facts about shows, games, books, people, places and anything recent, ' +
+    'rely on that material over your memory. NEVER name a character, person, episode or event unless it appears in the reference material or you are completely certain it is real; ' +
+    'if the material does not cover it, say you are not sure. When you use the material, mention the source in parentheses, like (Wikipedia). Do not mention the material otherwise. ' +
+    'For opinion questions (best character, best episode, best game), say it depends on taste, then give picks fans often name, with a short reason for each, using only real names.';
+}
+function withSources(msgs, ctx) {   // copy of the chat with the reference material added under the latest question
+  if (!ctx) return msgs;
+  const out = msgs.slice(), last = out[out.length - 1];
+  out[out.length - 1] = { role: 'user', content: last.content + '\n\n<reference_material>\n' + ctx.slice(0, 14000) + '\n</reference_material>' };
+  return out;
 }
 async function handleAiContext(req, res, url) {     // used by browsers that talk to the free AI directly
   const ctx = await webContext(url.searchParams.get('q'));
   res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-  res.end(JSON.stringify({ system: groundedSystem(ctx) }));
+  res.end(JSON.stringify({ system: groundedSystem(), sources: ctx.slice(0, 14000) }));
 }
 
 async function handleAiInfo(req, res) {
@@ -842,13 +876,14 @@ async function handleAi(req, res) {
   const wait = aiAllowed(who);
   if (wait) return fail(429, 'You’ve hit the limit of ' + AI_PER_HOUR + ' AI messages an hour. Try again in about ' + wait + ' min.');
   const ctrl = new AbortController(); req.on('close', () => ctrl.abort());
-  const SYS = groundedSystem(await webContext(searchQuery(msgs)));
+  const SYS = groundedSystem();
+  const ctxMsgs = withSources(msgs, await webContext(searchQuery(msgs)));
   if (!AI_KEY && GROQ_KEY) {                    // no Claude key, but a Groq key: fast and free
     let effort = true;   // gpt-oss models think before answering: keep that short so answers come fast
     const call = model => fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', signal: ctrl.signal,
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + GROQ_KEY },
       body: JSON.stringify(Object.assign({ model, stream: true, temperature: 0.4, max_tokens: /gpt-oss/.test(model) ? 3000 : 1500,
-        messages: [{ role: 'system', content: SYS }, ...msgs] }, effort && /gpt-oss/.test(model) ? { reasoning_effort: 'medium' } : {})) });
+        messages: [{ role: 'system', content: SYS }, ...ctxMsgs] }, effort && /gpt-oss/.test(model) ? { reasoning_effort: 'medium' } : {})) });
     const errOf = async r => { try { const j = await r.json(); return (j.error && (j.error.message || j.error.code)) || ''; } catch (e) { return ''; } };
     let gr, msg = '';
     try {
@@ -880,7 +915,7 @@ async function handleAi(req, res) {
     let fr;
     try {
       fr = await fetch(FREE_AI, { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ model: 'openai', stream: true, private: true, messages: [{ role: 'system', content: SYS }, ...msgs] }) });
+        body: JSON.stringify({ model: 'openai', stream: true, private: true, messages: [{ role: 'system', content: SYS }, ...ctxMsgs] }) });
     } catch (e) { return fail(502, 'Couldn\u2019t reach the free AI right now. Try again in a moment.'); }
     if (!fr.ok) return fail(fr.status === 429 ? 429 : 502, fr.status === 429 ? 'The free AI is busy. Wait about 15 seconds and try again.' : 'The free AI had a problem (' + fr.status + '). Try again.');
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
@@ -891,7 +926,7 @@ async function handleAi(req, res) {
   try {
     r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctrl.signal,
       headers: { 'content-type': 'application/json', 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: AI_MODEL, max_tokens: 1500, temperature: 0.4, system: SYS, messages: msgs, stream: true }) });
+      body: JSON.stringify({ model: AI_MODEL, max_tokens: 1500, temperature: 0.4, system: SYS, messages: ctxMsgs, stream: true }) });
   } catch (e) { return fail(502, 'Couldn’t reach the AI right now. Try again in a moment.'); }
   if (!r.ok) {
     let m = ''; try { m = (await r.json()).error.message; } catch (e) {}
