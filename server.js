@@ -1038,6 +1038,10 @@ http.createServer(async (req, res) => {
       const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8').replace('window.PROXY_MODE=false', 'window.PROXY_MODE=true').replace('window.CDN_VIA_PROXY=false', 'window.CDN_VIA_PROXY=true');
       return sendText(req, res, 200, 'text/html; charset=utf-8', html);
     }
+    if (url.pathname === '/maclink') {               // your MacLink launcher page (public/maclink.html)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'public', 'maclink.html')));
+    }
     if (url.pathname.startsWith('/g/')) {            // games you host yourself (public/games/*.html)
       const name = url.pathname.slice(3), file = path.join(__dirname, 'public', 'games', name);
       if (!/^[a-z0-9-]+\.html$/.test(name) || !fs.existsSync(file)) { res.writeHead(404, { 'content-type': 'text/html' }); return res.end(page('Not found', 'That game does not exist.')); }
