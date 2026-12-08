@@ -29,13 +29,6 @@
     <div class="brand"><span class="logo">◐</span> MacLink</div>
     <p>Control your Mac or PC from this browser.</p>
 
-    <div id="lock">
-      <label for="pw">Password</label>
-      <input id="pw" type="password" autocomplete="current-password" autofocus>
-      <div id="pw-err" class="err"></div>
-      <button id="unlock">Unlock</button>
-    </div>
-
     <div id="setup" class="hidden">
       <label for="url">Your MacLink address</label>
       <input id="url" type="url" placeholder="https://your-maclink.onrender.com" autocomplete="url">
@@ -51,10 +44,7 @@
 
 <script>
   // Put your MacLink address here to skip the setup box, e.g. "https://my-maclink.onrender.com"
-  const DEFAULT_URL = "";
-
-  // SHA-256 of the page password (the password itself is not stored in this file).
-  const PASSWORD_SHA256 = "6c31b0e696b69294647a9c1699f42915c94fccf7c6129ce4952245d81679bb84";
+  const DEFAULT_URL = "https://maclink-u934.onrender.com";
 
   const KEY = "maclink-url";
   const $ = (id) => document.getElementById(id);
@@ -71,21 +61,7 @@
   // MacLink must open in its own tab: it refuses to load inside frames or through a proxy (security).
   const open = (url) => window.open(url, "_blank", "noopener");
 
-  function show(ready) { $("lock").classList.add("hidden"); $("setup").classList.toggle("hidden", ready); $("ready").classList.toggle("hidden", !ready); }
-
-  async function sha256(text) {
-    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  }
-  const isUnlocked = () => { try { return sessionStorage.getItem("maclink-unlocked") === "1"; } catch (e) { return false; } };
-  $("unlock").addEventListener("click", async () => {
-    if (!window.crypto || !crypto.subtle) { $("pw-err").textContent = "Open this page over https to unlock it."; return; }
-    if ((await sha256($("pw").value)) === PASSWORD_SHA256) {
-      try { sessionStorage.setItem("maclink-unlocked", "1"); } catch (e) { /* storage unavailable */ }
-      $("pw").value = ""; show(!!load());
-    } else { $("pw-err").textContent = "Wrong password."; $("pw").select(); }
-  });
-  $("pw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("unlock").click(); });
+  function show(ready) { $("setup").classList.toggle("hidden", ready); $("ready").classList.toggle("hidden", !ready); }
 
   $("save").addEventListener("click", () => {
     try { const url = clean($("url").value); save(url); $("err").textContent = ""; show(true); open(url); }
@@ -95,7 +71,7 @@
   $("open").addEventListener("click", () => open(load()));
   $("change").addEventListener("click", () => { $("url").value = load(); show(false); $("url").focus(); });
 
-  if (isUnlocked()) show(!!load());
+  show(!!load());
 </script>
 </body>
 </html>
