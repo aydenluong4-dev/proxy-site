@@ -912,6 +912,21 @@ const coverOf = z => z.local ? z.cover : fill(z.cover || "", SRC);
 let directOk = null;                                     // null = not tried yet
 // gn-math's file storage was taken down, so games that load their files from it show a black screen.
 // The backup (freebuisness) has the same files, so point those games there instead.
+// Runs inside each game before its own code: any file the game asks for later (Unity data, scripts, levels)
+// is pointed away from gn-math's dead storage too, and through the proxy if this network blocks jsDelivr.
+const gameShim = viaProxy => "<scr" + "ipt>(function(){var fix=function(u){if(typeof u!==\"string\")return u;" +
+  "u=u.replace(/cdn\\.jsdelivr\\.net\\/gh\\/gn-math\\/(assets|covers|html)@[^\\/\"'\\s)]+/g,\"cdn.jsdelivr.net/gh/freebuisness/$1@main\");" +
+  (viaProxy ? "u=u.replace(/^https:\\/\\/(cdn\\.jsdelivr\\.net|cdnjs\\.cloudflare\\.com|unpkg\\.com)\\//,\"/cdnp/$1/\");" : "") +
+  "return u};var F=window.fetch;if(F)window.fetch=function(i,o){if(typeof i===\"string\")i=fix(i);else if(i instanceof URL)i=fix(i.href);return F.call(this,i,o)};" +
+  "var O=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){var a=[].slice.call(arguments);a[1]=fix(typeof u===\"string\"?u:String(u));return O.apply(this,a)};" +
+  "[HTMLScriptElement,HTMLImageElement,HTMLLinkElement,HTMLAudioElement,HTMLVideoElement,HTMLSourceElement].forEach(function(C){var k=C===HTMLLinkElement?\"href\":\"src\";var d=Object.getOwnPropertyDescriptor(C.prototype,k)||Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,k);" +
+  "if(d&&d.set)Object.defineProperty(C.prototype,k,{get:d.get,set:function(v){d.set.call(this,fix(v))},configurable:true})});" +
+  "var S=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){if(n===\"src\"||n===\"href\")v=fix(v);return S.call(this,n,v)};})();</scr" + "ipt>";
+const addShim = (t, viaProxy) => {
+  // when this network blocks jsDelivr, every game file address (including the page's <base>) goes through the proxy
+  if (viaProxy) t = t.replace(/https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|unpkg\.com)\//g, (m, h) => location.origin + "/cdnp/" + h + "/");
+  return /<head[^>]*>/i.test(t) ? t.replace(/<head[^>]*>/i, m => m + gameShim(viaProxy)) : gameShim(viaProxy) + t;
+};
 const fixDeadLinks = t => t.replace(/cdn\.jsdelivr\.net\/gh\/gn-math\/(assets|covers|html)@[^\/"'\s)]+/g, "cdn.jsdelivr.net/gh/freebuisness/$1@main");
 async function getGameFile(u, wantJson){
   const tries = !PROXY_MODE ? [u] : directOk === false ? [VIA(u)] : [u, VIA(u)];
@@ -1002,7 +1017,7 @@ async function play(z){
     if (emb) txt = new TextDecoder().decode(Uint8Array.from(atob(emb), c => c.charCodeAt(0)));
     else {
       if (z.local) { const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); txt = await r.text(); }
-      else txt = fixDeadLinks(await getGameFile(url, false));
+      else txt = addShim(fixDeadLinks(await getGameFile(url, false)), PROXY_MODE && directOk === false);
     }
     if (tb.game !== z || tb.gframe !== f) return;
     f.onload = () => { try { f.focus(); } catch (e) {} hookKeys(f.contentWindow); fitSoon(); };

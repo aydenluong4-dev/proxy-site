@@ -1108,6 +1108,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/go') return await handleGo(req, res, url);
     if (url.pathname === '/raw') return await handleRaw(req, res, url);
+    // /cdnp/<host>/<path>: game files through the proxy, folder-style, so a game's short (relative) file names keep working
+    { const m = /^\/cdnp\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|unpkg\.com)(\/.*)$/.exec(url.pathname);
+      if (m) { url.searchParams.set('url', 'https://' + m[1] + m[2] + (url.search && !url.search.startsWith('?url=') ? url.search : '')); return await handleRaw(req, res, url); } }
     if (url.pathname === '/icon') return await handleIcon(req, res, url);
     if (url.pathname === '/ping') return handlePing(req, res, url);
     if (url.pathname === '/warm') return handleWarm(req, res, url);
