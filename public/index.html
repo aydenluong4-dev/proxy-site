@@ -329,7 +329,7 @@ body[data-view=maclink] .lights{display:none}
   <button class="sbtn" data-view="home" id="s-home" type="button" title="Home" aria-label="Home"><svg class="ic" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg></button>
   <button class="sbtn" data-view="games" id="s-games" type="button" title="Games" aria-label="Games"><svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="3"/><path d="M7 10.5v3M5.5 12h3"/><path d="M15.5 11h.01M17.5 13h.01" stroke-width="2.6"/></svg></button>
   <button class="sbtn" data-view="ai" id="s-ai" type="button" title="AI" aria-label="AI chat"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></button>
-  <button class="sbtn" data-view="maclink" id="s-maclink" type="button" title="MacLink" aria-label="MacLink"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5s1.2-6.1 3.6-8.5z"/></svg></button>
+  <button class="sbtn" data-view="maclink" id="s-maclink" type="button" title="PC-Port" aria-label="PC-Port"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5s1.2-6.1 3.6-8.5z"/></svg></button>
   <div class="sdiv"></div>
   <div id="sapps" style="display:contents"></div>
 </aside>
@@ -400,7 +400,7 @@ body[data-view=maclink] .lights{display:none}
     </div>
   </section>
 
-  <section id="p-maclink" hidden><iframe id="macframe" title="MacLink" allow="fullscreen; autoplay; keyboard-map" allowfullscreen></iframe></section>
+  <section id="p-maclink" hidden><iframe id="macframe" title="PC-Port" allow="fullscreen; autoplay; keyboard-map" allowfullscreen></iframe></section>
 
   <section id="p-games" hidden>
     <div id="listview" class="page">
@@ -451,12 +451,12 @@ const VIA = u => PROXY_MODE ? "/raw?url=" + encodeURIComponent(u) : u;
 // Game catalog. The page tries each source in order until one loads, so the game
 // list, covers and game files always come from the same matching source.
 const SOURCES = [
+  { zones:"https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
+    cover:"https://cdn.jsdelivr.net/gh/freebuisness/covers@main", html:"https://cdn.jsdelivr.net/gh/freebuisness/html@main" },
   { zones:"https://cdn.jsdelivr.net/gh/gn-math/assets@main/zones.json",
     cover:"https://cdn.jsdelivr.net/gh/gn-math/covers@main", html:"https://cdn.jsdelivr.net/gh/gn-math/html@main" },
   { zones:"https://cdn.jsdelivr.net/gh/gn-math/assets@latest/zones.json",
     cover:"https://cdn.jsdelivr.net/gh/gn-math/covers@main", html:"https://cdn.jsdelivr.net/gh/gn-math/html@main" },
-  { zones:"https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
-    cover:"https://cdn.jsdelivr.net/gh/freebuisness/covers@main", html:"https://cdn.jsdelivr.net/gh/freebuisness/html@main" }
 ];
 // Games you host yourself: put the .html file in public/games/ and add a line here.
 const LOCAL_GAMES = [
@@ -652,7 +652,7 @@ function drawLoading(on){
 $("q").addEventListener("focus", () => $("q").select());
 
 // ---- views ----
-const VIEWS = { home: ["Home", "H"], ai: ["AI", "\u2726"], maclink: ["MacLink", "\u25D0"], games: ["Games", "G"] };
+const VIEWS = { home: ["Home", "H"], ai: ["AI", "\u2726"], maclink: ["PC-Port", "\u25D0"], games: ["Games", "G"] };
 let view = "home";
 const browsing = () => !!T && T.view === "results";
 const playing = () => !!T && !!T.game;
@@ -661,7 +661,7 @@ function show(which){
   T.view = which; render();
   if (which !== "results") {
     dropFrame(T); setLoading(false);
-    setTab(VIEWS[which][0], null, VIEWS[which][1]); setAddr("girlfriends://" + which);
+    setTab(VIEWS[which][0], null, VIEWS[which][1]); setAddr("girlfriends://" + (which === "maclink" ? "pc-port" : which));
   }
   window.scrollTo(0, 0);
 }
@@ -747,7 +747,7 @@ function initTabs(){
     const tb = makeTab(VIEWS[s.view] || s.view === "results" ? s.view : "home");
     tabs.push(tb); $("tabs").appendChild(tb.el);
     if (tb.view === "results" && s.addr) { tb.pending = s.addr; setTab(s.title || "Page", s.host, s.letter, tb); tb.addr = s.addr; }
-    else { if (tb.view === "results") tb.view = "home"; setTab(VIEWS[tb.view][0], null, VIEWS[tb.view][1], tb); tb.addr = "girlfriends://" + tb.view; }
+    else { if (tb.view === "results") tb.view = "home"; setTab(VIEWS[tb.view][0], null, VIEWS[tb.view][1], tb); tb.addr = "girlfriends://" + (tb.view === "maclink" ? "pc-port" : tb.view); }
   });
   switchTo(tabs[Math.max(0, Math.min(saved.cur | 0, tabs.length - 1))]);
 }
@@ -867,10 +867,10 @@ $("nreload").onclick = () => {
 function setEngine(k){
   if (!ENGINES[k]) k = DEFAULT_ENGINE;
   $("eng").value = k;
-  try { localStorage.setItem("engine4", k); } catch (e) {}
+  try { localStorage.setItem("engine5", k); } catch (e) {}
 }
 $("eng").addEventListener("change", () => setEngine($("eng").value));
-let savedEngine = DEFAULT_ENGINE; try { savedEngine = localStorage.getItem("engine4") || DEFAULT_ENGINE; } catch (e) {}
+let savedEngine = DEFAULT_ENGINE; try { savedEngine = localStorage.getItem("engine5") || DEFAULT_ENGINE; } catch (e) {}
 setEngine(savedEngine);
 
 $("logo").onclick = goHome;
@@ -883,8 +883,8 @@ $("newtab").onclick = () => { newTab("home"); $("hq").focus(); };
 $("sform").addEventListener("submit", e => {
   e.preventDefault();
   const t = $("q").value.trim(); if (!t) return;
-  const m = /^girlfriends:\/\/(home|games|ai|maclink)\/?$/i.exec(t);
-  if (m) { ({ home: goHome, games: openGames, ai: openAi, maclink: openMacLink })[m[1].toLowerCase()](); $("q").blur(); return; }
+  const m = /^girlfriends:\/\/(home|games|ai|maclink|pc-port)\/?$/i.exec(t);
+  if (m) { ({ home: goHome, games: openGames, ai: openAi, maclink: openMacLink, "pc-port": openMacLink })[m[1].toLowerCase()](); $("q").blur(); return; }
   setActive(null); openTarget(toTarget(t));
 });
 // as soon as someone clicks a search box, have the server open its connection to the
@@ -906,14 +906,30 @@ $("hform").addEventListener("submit", e => {
 // ---- games: load the real catalog, show covers, fetch the game only when clicked ----
 let SRC = null, ALL = [], shown = 0, current = [];
 const fill = (u, src) => src ? u.replace("{COVER_URL}", src.cover).replace("{HTML_URL}", src.html) : u;
-const coverOf = z => z.local ? z.cover : VIA(fill(z.cover || "", SRC));
+const coverOf = z => z.local ? z.cover : fill(z.cover || "", SRC);
+// Game files come from jsDelivr. Load them straight from this browser first (fast, and it works even when
+// jsDelivr blocks the proxy's server); only go through the proxy if this network blocks jsDelivr.
+let directOk = null;                                     // null = not tried yet
+async function getGameFile(u, wantJson){
+  const tries = !PROXY_MODE ? [u] : directOk === false ? [VIA(u)] : [u, VIA(u)];
+  let last = null;
+  for (const t of tries) {
+    try {
+      const r = await fetch(t, { signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const out = wantJson ? await r.json() : await r.text();
+      if (!wantJson && /<title>\s*(Just a moment|Attention Required)/i.test(out)) throw new Error("blocked");
+      if (t === u) directOk = true; else if (directOk === null) directOk = false;
+      return out;
+    } catch (e) { last = e; if (t === u && PROXY_MODE && directOk !== true) directOk = false; }
+  }
+  throw last || new Error("failed");
+}
 async function loadCatalog(){
   $("gstatus").textContent = "Loading games...";
   for (const src of SOURCES) {
     try {
-      const r = await fetch(VIA(src.zones));
-      if (!r.ok) continue;
-      const data = await r.json();
+      const data = await getGameFile(src.zones, true);
       ALL = data.filter(z => z && z.id >= 0 && z.name && z.url).sort((x, y) => x.name.localeCompare(y.name));
       if (ALL.length) { SRC = src; break; }
     } catch (e) { /* try next source */ }
@@ -939,7 +955,10 @@ function renderMore(){
     b.className = "card"; b.type = "button";
     const img = document.createElement("img");
     img.loading = "lazy"; img.alt = ""; img.src = coverOf(z);
-    img.onerror = () => { img.removeAttribute("src"); };
+    img.onerror = () => {                                   // blocked here? try through the proxy, then give up
+      if (!z.local && PROXY_MODE && !img.dataset.via) { img.dataset.via = "1"; img.src = VIA(coverOf(z)); }
+      else { img.onerror = null; img.removeAttribute("src"); }
+    };
     const m = document.createElement("div"); m.className = "meta";
     const t = document.createElement("b"); t.textContent = z.name; m.appendChild(t);
     if (z.author) { const a = document.createElement("span"); a.textContent = z.author; m.appendChild(a); }
@@ -979,9 +998,8 @@ async function play(z){
     const emb = z.local && window.GAME_DATA && window.GAME_DATA[z.id];
     if (emb) txt = new TextDecoder().decode(Uint8Array.from(atob(emb), c => c.charCodeAt(0)));
     else {
-      const r = await fetch(z.local ? url : VIA(url));
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      txt = await r.text();
+      if (z.local) { const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); txt = await r.text(); }
+      else txt = await getGameFile(url, false);
     }
     if (tb.game !== z || tb.gframe !== f) return;
     f.onload = () => { try { f.focus(); } catch (e) {} hookKeys(f.contentWindow); fitSoon(); };
@@ -1266,7 +1284,7 @@ initTabs();
   function snapshot() {
     const d = { ls: {} }; let size = 0;
     const items = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!NOSYNC(k)) items.push([k, localStorage.getItem(k) || ""]); } } catch (e) {}
-    items.sort((a, b) => (a[0] === "engine4" ? -1 : 0) || a[1].length - b[1].length);  // small things first if space runs out
+    items.sort((a, b) => (a[0] === "engine5" ? -1 : 0) || a[1].length - b[1].length);  // small things first if space runs out
     for (const [k, v] of items) { if (v.length > 200000 || size + v.length > 650000) continue; d.ls[k] = v; size += k.length + v.length; }
     try { d.tabs = sessionStorage.getItem("tabs") || ""; const c = sessionStorage.getItem("aichat") || ""; if (size + c.length < 750000) d.aichat = c; } catch (e) {}
     return d;

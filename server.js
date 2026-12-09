@@ -326,13 +326,16 @@ async function fastResults(q, page) {
   const key = 'fast:' + page + ':' + q;
   const hit = cacheGet(key); if (hit) return hit.out;
   const e = encodeURIComponent(q), first = (page - 1) * 10 + 1;
+  // DuckDuckGo is only a backup: it joins if Bing hasn't answered within 10 seconds,
+  // or right away once both ways of asking Bing have failed (for example Bing blocked the server).
+  let bingLeft = 2, bingGaveUp; const bingFailed = new Promise(r => { bingGaveUp = r; });
+  const bing = f => async sig => { try { const out = await f(sig); if (!out.list.length) throw new Error('empty'); return out; } catch (x) { if (--bingLeft === 0) bingGaveUp(); throw x; } };
   const sources = [
-    async sig => ({ from: 'Bing', list: parseBingRss(await getText('https://www.bing.com/search?format=rss&count=20&first=' + first + '&q=' + e, sig)) }),
-    async sig => ({ from: 'Bing', list: parseBingHtml(await getText('https://www.bing.com/search?first=' + first + '&q=' + e, sig)) }),
+    bing(async sig => ({ from: 'Bing', list: parseBingRss(await getText('https://www.bing.com/search?format=rss&count=20&first=' + first + '&q=' + e, sig)) })),
+    bing(async sig => ({ from: 'Bing', list: parseBingHtml(await getText('https://www.bing.com/search?first=' + first + '&q=' + e, sig)) })),
   ];
-  // DuckDuckGo is only a backup: it joins if Bing hasn't answered within 10 seconds
   if (page === 1) sources.push(async sig => {
-    await new Promise((ok, no) => { const t = setTimeout(ok, 10000); sig.addEventListener('abort', () => { clearTimeout(t); no(new Error('stop')); }); });
+    await new Promise((ok, no) => { const t = setTimeout(ok, 10000); bingFailed.then(() => { clearTimeout(t); ok(); }); sig.addEventListener('abort', () => { clearTimeout(t); no(new Error('stop')); }); });
     return { from: 'DuckDuckGo', list: parseDdgLite(await getText('https://lite.duckduckgo.com/lite/?q=' + e, sig)) };
   });
   const res = await firstGood(sources.map(f => async sig => { const r = await f(sig); return r.list.length ? r : null; }), 0, 20000);
@@ -364,7 +367,12 @@ async function handleFast(req, res, url) {
   if (!q) return sendText(req, res, 200, 'text/html; charset=utf-8', FAST_PAGE('', ''));
   const r = await fastResults(q, page);
   let body;
-  if (!r) body = '<p class="none">No results came back in time. Try again, or pick another engine from the menu.</p>';
+  if (!r) {
+    const qq = encodeURIComponent(q), go = u => '/go?url=' + encodeURIComponent(u);
+    body = `<p class="none">No results came back this time. Try again, or search with one of these instead:</p><div class="nav" style="justify-content:center;flex-wrap:wrap">
+      <a class="more" href="/search?q=${qq}">Try again</a><a class="more" href="${go('https://www.bing.com/search?q=' + qq)}">Bing (full site)</a>
+      <a class="more" href="${go('https://lite.duckduckgo.com/lite/?q=' + qq)}">DuckDuckGo</a><a class="more" href="${go('https://www.google.com/search?q=' + qq)}">Google</a></div>`;
+  }
   else {
     const host = l => { try { return new URL(l).hostname.replace(/^www\./, '') + new URL(l).pathname.replace(/\/$/, ''); } catch (e) { return l; } };
     body = `<p class="src">Results from ${r.from}${page > 1 ? ' · page ' + page : ''} · <a href="/yt?q=${encodeURIComponent(q)}" style="color:#1f5fbf">Videos for "${esc(q)}"</a></p>` + r.list.map(x =>

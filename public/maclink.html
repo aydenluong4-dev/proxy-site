@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
-  <title>MacLink · Remote Mac &amp; PC Control</title>
+  <title>PC-Port · Remote PC Control</title>
   <style>
 :root{--bg:#0b0d12;--panel:#141821;--panel2:#1b2130;--line:#262d3d;--text:#e8ecf4;--muted:#8b95ab;--accent:#6d8cff;--accent2:#8f6dff;--ok:#3ddc97;--warn:#ffb84d;--bad:#ff5d6c;--r:16px}
 *{box-sizing:border-box}html,body{margin:0;height:100%}
@@ -68,7 +68,7 @@ select{background:var(--panel2);color:var(--text);border:1px solid var(--line);b
 <body>
   <section id="view-login" class="view center hidden">
     <form id="login-form" class="card login" autocomplete="on">
-      <div class="brand"><span class="logo">◐</span> MacLink</div>
+      <div class="brand"><span class="logo">◐</span> PC-Port</div>
       <p class="muted">Control your Mac or PC from this browser.</p>
       <label>Password<input id="login-pass" name="password" type="password" autocomplete="current-password" required autofocus></label>
       <div id="login-error" class="error" role="alert"></div>
@@ -78,7 +78,7 @@ select{background:var(--panel2);color:var(--text);border:1px solid var(--line);b
 
   <section id="view-dashboard" class="view hidden">
     <header class="topbar">
-      <div class="brand"><span class="logo">◐</span> MacLink</div>
+      <div class="brand"><span class="logo">◐</span> PC-Port</div>
       <div class="spacer"></div>
       <span id="ws-state" class="chip">Connecting…</span>
             <button id="btn-logout" class="btn ghost">Lock</button>
@@ -87,13 +87,13 @@ select{background:var(--panel2);color:var(--text);border:1px solid var(--line);b
       <section class="card">
         <h2>Your computers</h2>
         <ul id="device-list" class="devices"></ul>
-        <p id="no-devices" class="muted hidden">Nothing paired yet. Pair your PC from the MacLink app (see the right).</p>
+        <p id="no-devices" class="muted hidden">Nothing paired yet. Pair your PC from the PC-Port app (see the right).</p>
         <p id="dash-error" class="error" role="alert"></p>
       </section>
       <section class="card">
         <h2>Pair a new computer</h2>
-        <p class="muted">No code needed. On the computer, open the MacLink app: tray icon → <b>Pair with website…</b>, then enter:</p>
-        <p class="muted">Address: <b id="pair-addr"></b><br>Password: your MacLink password<br>Name: anything, like “Ayden PC”</p>
+        <p class="muted">No code needed. On the computer, open the PC-Port app: tray icon → <b>Pair with website…</b>, then enter:</p>
+        <p class="muted">Address: <b id="pair-addr"></b><br>Password: your PC-Port password<br>Name: anything, like “Ayden PC”</p>
       </section>
     </main>
   </section>
@@ -200,7 +200,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const info = document.createElement('div'); info.className = 'info';
       const name = document.createElement('div'); name.className = 'name'; name.textContent = d.name;
       const sub = document.createElement('div'); sub.className = 'sub';
-      let status = d.online ? (d.busy ? 'In use' : 'Online') : 'Offline — start the MacLink app on that computer';
+      let status = d.online ? (d.busy ? 'In use' : 'Online') : 'Offline — start the PC-Port app on that computer';
       if (d.online && d.platform !== 'win32' && d.permissions && !(d.permissions.screen && d.permissions.accessibility)) status += ' · needs macOS permissions (Screen Recording / Accessibility)';
       const here = d.id === hereId();
       if (here) status = 'This computer · open it from another device';
@@ -259,7 +259,17 @@ document.addEventListener("DOMContentLoaded", () => {
       case 'session-pending':
         if (S) { S.sid = m.sid; clearTimeout(S.retryTimer); overlay(`Waiting for you to approve on your ${kind()}…`); } break;
       case 'session-accepted':
-        if (S && S.sid === m.sid) { clearTimeout(S.retryTimer); startPeer(m.iceServers); } break;
+        if (S && S.sid === m.sid) {
+          clearTimeout(S.retryTimer);
+          const relay = Array.isArray(m.iceServers) && m.iceServers.some((x) => [].concat(x.urls || []).some((u) => /^turns?:/.test(u)));
+          overlay(`Your ${kind()} said yes. Connecting to its screen…`);
+          startPeer(m.iceServers);
+          // If the screen never shows up, the network is blocking the video connection (common on school Wi-Fi).
+          const s = S; clearTimeout(s.netTimer);
+          s.netTimer = setTimeout(() => { if (S === s && !s.connected) overlay(relay
+            ? `Your ${kind()} said yes, but this network is blocking the video even through the relay. Try a phone hotspot or another Wi-Fi. Still trying…`
+            : `Your ${kind()} said yes, but this network is blocking the video connection (common on school Wi-Fi). A TURN relay fixes this. Still trying…`); }, 15000);
+        } break;
       case 'session-denied':
         if (S && m.reason === 'bad-password') { const d = S.device; endSessionUi(''); askPassword(d, 'Wrong password. Try again.'); break; }
         if (S && m.reason === 'pw-locked') { endSessionUi('Too many wrong passwords. Wait 5 minutes and try again.'); break; }
@@ -331,7 +341,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function closePeer() {
     if (!S) return;
-    clearInterval(S.statsTimer); clearTimeout(S.discTimer);
+    clearInterval(S.statsTimer); clearTimeout(S.discTimer); clearTimeout(S.netTimer);
     if (S.dc) { try { S.dc.close(); } catch { /* ignore */ } }
     if (S.pc) { try { S.pc.close(); } catch { /* ignore */ } }
     S.pc = S.dc = null; S.connected = false; video.srcObject = null; video.muted = true; $('#btn-sound').classList.add('hidden');
