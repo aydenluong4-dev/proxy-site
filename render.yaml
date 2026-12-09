@@ -1,0 +1,26 @@
+# Render Blueprint: New + > Blueprint, point at this repo.
+services:
+  - type: web
+    name: maclink
+    runtime: node
+    plan: free            # free instances sleep when idle; see docs/SETUP.md (use "starter" + disk for persistence)
+    buildCommand: cd server && npm install --omit=dev
+    startCommand: cd server && node src/index.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      # The unlock password is built in (only its hash is stored). Optional extras:
+      # - key: OLD_PASSWORD_SHA256   # SHA-256 of a different unlock password
+      #   sync: false
+      # - key: ADMIN_PASSWORD_HASH   # a second password, made with: npm run hash-password
+      #   sync: false
+      # Optional but recommended for reliability on strict networks (see docs/SETUP.md):
+      # - key: TURN_URL
+      #   sync: false
+      # - key: TURN_SECRET
+      #   sync: false
+      # Persistent pairing (paid plans only): add a disk and set DATA_DIR=/var/data
+      # disk: { name: maclink-data, mountPath: /var/data, sizeGB: 1 }
