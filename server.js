@@ -1020,7 +1020,52 @@ async function handleIcon(req, res, url) {
   res.writeHead(404); res.end('none');
 }
 
-http.createServer(async (req, res) => {
+
+// ---------------------------------------------------------------- MacLink pass-through (/ml/* -> your MacLink server)
+// Your MacLink server only trusts requests from its own address and signs in with a cookie, so the proxy
+// relays /ml/... to it and makes each request look like it came from MacLink's own page.
+const MACLINK_URL = (process.env.MACLINK_URL || 'https://maclink-675c.onrender.com').replace(/\/+$/, '');
+const ML = new URL(MACLINK_URL);
+const mlIsHttps = ML.protocol === 'https:';
+const mlCookie = (h) => String(h || '').split(';').map((c) => c.trim()).filter((c) => c.startsWith('maclink_session=')).join('; ');
+const isHttpsReq = (req) => !!(req.socket && req.socket.encrypted) || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+function mlFixCookie(c, req) {
+  let out = c.replace(/;\s*Path=[^;]*/i, '').replace(/;\s*Domain=[^;]*/i, '') + '; Path=/ml';
+  if (!isHttpsReq(req)) out = out.replace(/;\s*Secure/i, '');
+  return out;
+}
+function mlHttp(req, res, rest) {
+  const mod = mlIsHttps ? require('https') : http;
+  const headers = { host: ML.host, origin: ML.origin, accept: req.headers.accept || '*/*' };
+  for (const k of ['content-type', 'content-length', 'authorization']) if (req.headers[k]) headers[k] = req.headers[k];
+  const ck = mlCookie(req.headers.cookie); if (ck) headers.cookie = ck;
+  const up = mod.request({ protocol: ML.protocol, hostname: ML.hostname, port: ML.port || (mlIsHttps ? 443 : 80), method: req.method, path: rest, headers, timeout: 60000 }, (r) => {
+    const out = { 'cache-control': 'no-store' };
+    if (r.headers['content-type']) out['content-type'] = r.headers['content-type'];
+    if (r.headers['retry-after']) out['retry-after'] = r.headers['retry-after'];
+    if (r.headers['set-cookie']) out['set-cookie'] = r.headers['set-cookie'].map((c) => mlFixCookie(c, req));
+    res.writeHead(r.statusCode || 502, out); r.pipe(res);
+  });
+  up.on('timeout', () => up.destroy(new Error('timeout')));
+  up.on('error', () => { if (!res.headersSent) res.writeHead(502, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'MacLink is not answering. If it was asleep, wait a minute and try again.' })); });
+  req.pipe(up);
+}
+function mlUpgrade(req, socket, head) {
+  const u = new URL(req.url, 'http://x');
+  if (u.pathname !== '/ml/viewer') { socket.destroy(); return; }
+  const opts = { host: ML.hostname, port: +ML.port || (mlIsHttps ? 443 : 80) };
+  const up = mlIsHttps ? require('tls').connect({ ...opts, servername: ML.hostname }) : net.connect(opts);
+  const lines = ['GET /viewer' + u.search + ' HTTP/1.1', 'Host: ' + ML.host, 'Origin: ' + ML.origin, 'Upgrade: websocket', 'Connection: Upgrade'];
+  for (const [k, v] of Object.entries(req.headers)) if (/^sec-websocket-/i.test(k)) lines.push(k + ': ' + v);
+  const ck = mlCookie(req.headers.cookie); if (ck) lines.push('Cookie: ' + ck);
+  if (req.headers['x-forwarded-for']) lines.push('X-Forwarded-For: ' + req.headers['x-forwarded-for']);
+  up.once(mlIsHttps ? 'secureConnect' : 'connect', () => { up.write(lines.join('\r\n') + '\r\n\r\n'); if (head && head.length) up.write(head); up.pipe(socket); socket.pipe(up); });
+  const kill = () => { socket.destroy(); up.destroy(); };
+  up.on('error', kill); socket.on('error', kill); up.on('close', () => socket.destroy()); socket.on('close', () => up.destroy());
+  up.setTimeout(0); socket.setTimeout(0);
+}
+
+const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     if (ACCESS_CODE) {
@@ -1038,6 +1083,7 @@ http.createServer(async (req, res) => {
       const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8').replace('window.PROXY_MODE=false', 'window.PROXY_MODE=true').replace('window.CDN_VIA_PROXY=false', 'window.CDN_VIA_PROXY=true');
       return sendText(req, res, 200, 'text/html; charset=utf-8', html);
     }
+    if (url.pathname.startsWith('/ml/')) return mlHttp(req, res, url.pathname.slice(3) + url.search);
     if (url.pathname === '/maclink') {               // your MacLink launcher page (public/maclink.html)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
       return res.end(fs.readFileSync(path.join(__dirname, 'public', 'maclink.html')));
@@ -1064,4 +1110,6 @@ http.createServer(async (req, res) => {
     if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/html' });
     res.end(page('Could not load that page', e.message || 'Unknown error'));
   }
-}).listen(PORT, () => console.log('Running at http://localhost:' + PORT));
+});
+server.on('upgrade', mlUpgrade);
+server.listen(PORT, () => console.log('Running at http://localhost:' + PORT));
