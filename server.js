@@ -3,6 +3,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const dns = require('dns').promises, net = require('net');
 const { Readable } = require('stream');
 const crypto = require('crypto');
+const accounts = require('./accounts');   // username + password accounts (see accounts.js)
 const zlib = require('zlib');
 try { dns.setDefaultResultOrder('ipv4first'); } catch (e) {}
 try { if (net.setDefaultAutoSelectFamily) net.setDefaultAutoSelectFamily(true); } catch (e) {}
@@ -1079,9 +1080,12 @@ const server = http.createServer(async (req, res) => {
         return res.end(page('Access code needed', 'Add ?code=YOUR_CODE to the address.'));
       }
     }
+    if (url.pathname.startsWith('/account/')) return await accounts.handle(req, res, url);
     if (url.pathname === '/' || url.pathname === '/index.html') {
-      const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8').replace('window.PROXY_MODE=false', 'window.PROXY_MODE=true').replace('window.CDN_VIA_PROXY=false', 'window.CDN_VIA_PROXY=true');
-      return sendText(req, res, 200, 'text/html; charset=utf-8', html);
+      const boot = JSON.stringify(await accounts.pageBoot(req)).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, '');
+      const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8').replace('window.PROXY_MODE=false', 'window.PROXY_MODE=true').replace('window.CDN_VIA_PROXY=false', 'window.CDN_VIA_PROXY=true')
+        .replace('window.GF_BOOT=null;', () => 'window.GF_BOOT=' + boot + ';');
+      return sendText(req, res, 200, 'text/html; charset=utf-8', html, { 'cache-control': 'no-store' });
     }
     if (url.pathname.startsWith('/ml/')) return mlHttp(req, res, url.pathname.slice(3) + url.search);
     if (url.pathname === '/maclink') {               // your MacLink launcher page (public/maclink.html)

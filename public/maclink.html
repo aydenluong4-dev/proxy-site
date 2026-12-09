@@ -128,6 +128,7 @@ select{background:var(--panel2);color:var(--text);border:1px solid var(--line);b
       </select>
       <button id="btn-kb" class="btn ghost">Keyboard</button><button class="btn ghost" data-key="Escape" data-mod="0">Esc</button><button class="btn ghost" data-key="Tab" data-mod="0">Tab</button><button class="btn ghost" data-key="KeyC" data-mod="8">⌘C</button><button class="btn ghost" data-key="KeyV" data-mod="8">⌘V</button><button class="btn ghost" data-key="KeyW" data-mod="8">⌘W</button><button class="btn ghost" data-key="KeyT" data-mod="8">⌘T</button><button class="btn ghost" data-key="Tab" data-mod="8">⌘Tab</button>
       <textarea id="kb" class="kb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+      <button id="btn-sound" class="btn ghost hidden" title="Sound from the computer">Sound: on</button>
       <button id="btn-full" class="btn ghost">Fullscreen</button>
       <button id="btn-disc" class="btn danger">Disconnect</button>
     </div>
@@ -333,7 +334,7 @@ document.addEventListener("DOMContentLoaded", () => {
     clearInterval(S.statsTimer); clearTimeout(S.discTimer);
     if (S.dc) { try { S.dc.close(); } catch { /* ignore */ } }
     if (S.pc) { try { S.pc.close(); } catch { /* ignore */ } }
-    S.pc = S.dc = null; S.connected = false; video.srcObject = null;
+    S.pc = S.dc = null; S.connected = false; video.srcObject = null; video.muted = true; $('#btn-sound').classList.add('hidden');
   }
   function endSessionUi(message) {
     if (S) { S.userEnded = true; clearTimeout(S.retryTimer); if (S.sid) wsSend({ type: 'end', sid: S.sid }); closePeer(); }
@@ -348,7 +349,7 @@ document.addEventListener("DOMContentLoaded", () => {
     closePeer();
     const pc = new RTCPeerConnection({ iceServers });
     s.pc = pc; s.chain = Promise.resolve(); s.wantReconnect = false; s.retries = 0;
-    pc.ontrack = (e) => { video.srcObject = e.streams[0]; video.play().catch(() => {}); };
+    pc.ontrack = (e) => { video.srcObject = e.streams[0]; if (e.track.kind === 'audio') setSound(soundWanted()); else video.play().catch(() => {}); };
     pc.ondatachannel = (e) => {
       s.dc = e.channel;
       e.channel.onopen = () => { s.connected = true; overlay(''); $('#overlay').classList.add('gone'); setChip($('#sess-status'), 'Connected', 'ok'); $('#sess-dot').className = 'dot on'; sendQuality(); startStats(); };
@@ -510,6 +511,22 @@ document.addEventListener("DOMContentLoaded", () => {
   function showBar() { bar.classList.remove('hide'); clearTimeout(barTimer); barTimer = setTimeout(() => { if (active()) bar.classList.add('hide'); }, 3000); }
   function showBarIfTop(e) { if (e.clientY < 12 || onBar(e)) showBar(); }
   $('#hotzone').addEventListener('mouseenter', showBar);
+  // Sound (Windows PCs send what they're playing). The browser may block sound until you click once; the button fixes that.
+  const SOUND_KEY = 'maclink-sound';
+  const soundWanted = () => { try { return localStorage.getItem(SOUND_KEY) !== 'off'; } catch { return true; } };
+  function setSound(on) {
+    const b = $('#btn-sound');
+    b.classList.remove('hidden');
+    video.muted = !on;
+    b.textContent = on ? 'Sound: on' : 'Sound: off';
+    video.play().catch(() => { video.muted = true; b.textContent = 'Sound: off (click)'; video.play().catch(() => {}); });
+  }
+  $('#btn-sound').addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    const on = video.muted;
+    try { localStorage.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch { /* storage off */ }
+    setSound(on);
+  });
   $('#btn-full').addEventListener('click', async (e) => {
     e.target.blur();
     if (document.fullscreenElement) return document.exitFullscreen();
