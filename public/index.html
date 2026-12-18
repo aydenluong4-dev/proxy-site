@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Rozha+One&family=Fredoka:wght@600;700&family=Baloo+2:wght@700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--pink:#d9a93a;--hot:#e8b84b;--soft:#dbe8fb;--bg1:#f2f7ff;--bg2:#cfe0f8;--ink:#15305e;
-  --chrome:#151024;--ctl:#1b1630;--ctl2:#2c2550;--bd:#3a3158;--side:0px;--dock:58px}
+  --chrome:#151024;--ctl:#1b1630;--ctl2:#2c2550;--bd:#3a3158;--side:0px;--dock:74px}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
 body{font-family:Inter,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;color:var(--ink);background:linear-gradient(180deg,var(--bg1),var(--bg2));background-attachment:fixed;overflow-x:hidden}
@@ -37,20 +37,23 @@ h1 .num,h1 .big{font-family:"Baloo 2","Fredoka",system-ui,sans-serif;font-weight
 h1 .l2{display:block;font:400 clamp(.95rem,3.8vw,1.6rem)/1.15 "Rozha One",Georgia,serif;margin:.15em 0 .05em}
 h1 .really{font:700 clamp(2.4rem,10vw,5rem)/.95 Fredoka,"Arial Rounded MT Bold",system-ui,sans-serif;letter-spacing:.01em}
 h1 .love{font:400 clamp(2.7rem,11.5vw,5.8rem)/.95 "Rozha One",Georgia,serif;white-space:nowrap}
-.title-art{display:block;width:clamp(200px,52vw,330px);height:auto;margin:calc(-.1em - clamp(200px,52vw,330px) * .02) auto 0;position:relative;pointer-events:none;filter:drop-shadow(0 4px 8px rgba(21,48,94,.25))}
+.title-art{display:block;width:clamp(200px,52vw,330px);height:auto;margin:calc(-.1em - clamp(200px,52vw,330px) * .02) auto 0;position:relative;pointer-events:none;filter:none}
 h1 .hh{position:absolute;color:#d9a21b;font:400 clamp(1.4rem,5vw,2.4rem)/1 system-ui,sans-serif;pointer-events:none}
 @media (prefers-reduced-motion:reduce){h1 .c{animation:none}h1 .c:nth-child(even){color:#f6d27a}}
 
 /* sidebar */
-.side{position:fixed;left:0;right:0;bottom:0;top:auto;width:100%;height:var(--dock);z-index:40;background:linear-gradient(180deg,#191330,#120d20);border-top:1px solid rgba(232,184,75,.42);box-shadow:0 -2px 12px rgba(0,0,0,.35);display:flex;flex-direction:row;justify-content:center;align-items:center;gap:10px;padding:0 14px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.side{position:fixed;left:50%;transform:translateX(-50%);right:auto;bottom:14px;top:auto;width:auto;max-width:calc(100% - 20px);height:54px;z-index:40;background:rgba(27,20,44,.82);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(232,184,75,.45);border-radius:20px;box-shadow:0 10px 30px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,222,130,.14);display:flex;flex-direction:row;justify-content:center;align-items:center;gap:8px;padding:0 12px;overflow:visible;scrollbar-width:none}
 .side::-webkit-scrollbar{display:none}
 .logo{width:40px;height:40px;margin:0 4px 0 0;flex:none;border:0;border-radius:12px;background:#e8b84b;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18),inset 0 0 0 1px rgba(255,255,255,.12);display:grid;place-items:center;cursor:pointer;padding:0;transition:background .15s}
 .logo:hover{background:#3b7ae0}
 .logo svg{display:block;margin-top:1px}
-.sbtn{width:38px;height:38px;flex:none;border-radius:50%;border:0;background:var(--ctl);color:#d6e2f5;display:grid;place-items:center;cursor:pointer;padding:0;transition:background .15s,color .15s}
+.sbtn{width:40px;height:40px;flex:none;border-radius:50%;border:0;background:var(--ctl);color:#d6e2f5;display:grid;place-items:center;cursor:pointer;padding:0;transition:background .15s,color .15s}
 .sbtn:hover{background:var(--ctl2);color:#fff}
 .sbtn.on{background:var(--hot);color:#241803}
-.sdiv{width:1px;height:26px;background:rgba(232,184,75,.3);margin:0 4px;flex:none}
+.sdiv{width:1px;height:28px;background:rgba(232,184,75,.32);margin:0 5px;flex:none}
+.side .sbtn,.side .app,.side .logo{transition:transform .13s ease}
+.side .sbtn:hover,.side .app:hover,.side .logo:hover{transform:translateY(-4px)}
+.side .sbtn.on{box-shadow:0 0 0 2px rgba(232,184,75,.6)}
 .sbtn i{width:22px;height:22px;border-radius:6px;overflow:hidden;display:grid;place-items:center;font:600 .65rem Inter,sans-serif;font-style:normal;color:#fff}
 .sbtn i img{width:22px;height:22px;object-fit:contain}
 .sbtn[data-name]{background:transparent}
@@ -103,6 +106,50 @@ h1 .hh{position:absolute;color:#d9a21b;font:400 clamp(1.4rem,5vw,2.4rem)/1 syste
 #acctm .go.ghost{background:#120d20;border:1px solid var(--bd);color:#e8f0ff;margin-top:8px}
 #acctm .err{min-height:1.2em;margin-top:10px;color:#ff7a8a;font-size:.82rem}#acctm .note{color:#ffcf7a}
 #acctm .x{float:right;background:none;border:0;color:#9db0d4;font-size:1.3rem;cursor:pointer;line-height:1}
+#userbg{position:fixed;inset:0;z-index:0;background-size:cover;background-position:center;background-repeat:no-repeat;display:none;pointer-events:none}
+body.custombg #sky,body.custombg #fw,body.custombg .twinkle,body.custombg .scene{display:none!important}
+#setbtn .pi{margin:0}
+#setm{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:rgba(3,8,20,.7);backdrop-filter:blur(4px);padding:18px}
+#setm[hidden]{display:none}
+#setm .box{width:min(420px,100%);background:#0b1526;border:1px solid var(--bd);border-radius:18px;padding:22px;font:500 .92rem Inter,sans-serif;color:#e8f0ff;box-shadow:0 30px 80px rgba(0,0,0,.5);max-height:86vh;overflow:auto}
+#setm h3{margin:0 0 4px;font:700 1.2rem Inter,sans-serif}
+#setm .sub{margin:0 0 6px;color:#9db0d4;font-size:.82rem}
+#setm .x{float:right;background:none;border:0;color:#9db0d4;font-size:1.3rem;cursor:pointer;line-height:1}
+#setm .fld{margin:16px 0 0;padding-top:14px;border-top:1px solid rgba(160,190,255,.12)}
+#setm .fld>.lab{display:block;font:600 .9rem Inter,sans-serif;color:#e8f0ff;margin:0 0 7px}
+#setm input[type=text],#setm input[type=url]{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:#07101e;color:#fff;font:500 .92rem Inter,sans-serif;outline:none}
+#setm input:focus{border-color:var(--hot)}
+#setm .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+#setm .btns button{border-radius:10px;padding:9px 14px;font:600 .88rem Inter,sans-serif;cursor:pointer;border:1px solid var(--bd)}
+#setm .act{background:var(--hot);border-color:var(--hot);color:#241803}
+#setm .ghost{background:#120d20;color:#e8f0ff}
+#setm .tog{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#setm .tog input{width:auto}
+#setm .hint{margin:7px 0 0;color:#8aa0c6;font-size:.76rem}
+#setm select{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:#07101e;color:#fff;font:600 .9rem Inter,sans-serif;outline:none}
+/* ---- Christmas theme ---- */
+body.xmas h1 .c{color:#c3dcff!important;animation:none!important;text-shadow:0 2px 12px rgba(120,170,255,.35)}
+body.xmas h1 .c:nth-child(even){color:#e9f2ff!important}
+body.xmas #yeartxt{display:none}
+body.xmas #scene{display:none!important}
+body.xmas #fw{display:none!important}
+#winter{position:fixed;left:0;right:0;bottom:var(--dock);width:100%;height:clamp(180px,33vh,310px);overflow:visible;z-index:0;pointer-events:none;display:none}
+body.xmas #winter{display:block}
+body.browsing #winter,body.playing #winter,body.custombg #winter{display:none!important}
+.lights{display:none}
+body.xmas:not(.browsing):not(.playing):not(.custombg) .lights{display:block}
+body.xmas .lights{background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='168' height='34' viewBox='0 0 168 34'><path d='M0 4 Q21 16 42 6 T84 5 T126 7 T168 4' fill='none' stroke='%237d8bb0' stroke-width='1.6'/><g stroke='%231b2740' stroke-width='1.2'><rect x='19' y='11' width='4' height='4' rx='1' fill='%23334'/><ellipse cx='21' cy='21' rx='4.4' ry='6.8' fill='%23ff5a5a' transform='rotate(-8 21 21)'/><rect x='61' y='8' width='4' height='4' rx='1' fill='%23334'/><ellipse cx='63' cy='18' rx='4.4' ry='6.8' fill='%2346c46a' transform='rotate(6 63 18)'/><rect x='103' y='9' width='4' height='4' rx='1' fill='%23334'/><ellipse cx='105' cy='19' rx='4.4' ry='6.8' fill='%235aa6ff' transform='rotate(-5 105 19)'/><rect x='145' y='8' width='4' height='4' rx='1' fill='%23334'/><ellipse cx='147' cy='18' rx='4.4' ry='6.8' fill='%23ffd24a' transform='rotate(9 147 18)'/></g><g fill='%23fff' opacity='.6'><ellipse cx='19.6' cy='18.5' rx='1.1' ry='2'/><ellipse cx='61.6' cy='15.5' rx='1.1' ry='2'/><ellipse cx='103.6' cy='16.5' rx='1.1' ry='2'/><ellipse cx='145.6' cy='15.5' rx='1.1' ry='2'/></g></svg>") repeat-x 0 0}
+#snow,#snow2{position:fixed;inset:0;z-index:0;pointer-events:none;display:none}
+#snow{opacity:.9;background-image:radial-gradient(2.2px 2.2px at 20px 30px,#fff,transparent),radial-gradient(2px 2px at 120px 80px,#fff,transparent),radial-gradient(1.7px 1.7px at 70px 130px,rgba(255,255,255,.9),transparent),radial-gradient(2.2px 2.2px at 165px 170px,#fff,transparent),radial-gradient(1.5px 1.5px at 100px 50px,rgba(255,255,255,.8),transparent),radial-gradient(1.8px 1.8px at 40px 180px,#fff,transparent),radial-gradient(1.6px 1.6px at 190px 110px,rgba(255,255,255,.85),transparent),radial-gradient(2px 2px at 10px 110px,#fff,transparent);background-size:220px 220px;animation:snowfall 8s linear infinite}
+#snow2{opacity:.65;background-image:radial-gradient(3px 3px at 60px 40px,#fff,transparent),radial-gradient(2.6px 2.6px at 220px 140px,#fff,transparent),radial-gradient(3.2px 3.2px at 150px 240px,rgba(255,255,255,.9),transparent),radial-gradient(2.8px 2.8px at 300px 90px,#fff,transparent),radial-gradient(3px 3px at 30px 220px,#fff,transparent);background-size:340px 340px;animation:snowfall2 5.5s linear infinite}
+body.xmas #snow,body.xmas #snow2{display:block}
+body.lite #snow,body.lite #snow2,body.custombg #snow,body.custombg #snow2{display:none}
+@keyframes snowfall{from{background-position:0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0}to{background-position:0 220px,-30px 220px,20px 220px,0 220px,-15px 220px,10px 220px,0 220px,-20px 220px}}
+@keyframes snowfall2{from{background-position:0 0,0 0,0 0,0 0,0 0}to{background-position:40px 340px,-50px 340px,30px 340px,-25px 340px,15px 340px}}
+.xlight{animation:xtwinkle 1.8s ease-in-out infinite}
+.xlight:nth-child(2n){animation-delay:.6s}.xlight:nth-child(3n){animation-delay:1.1s}
+body.lite .xlight{animation:none}
+@keyframes xtwinkle{0%,100%{opacity:1}50%{opacity:.35}}
 .loadbar{position:absolute;left:0;bottom:-1px;height:2px;width:0;opacity:0;background:#f6d27a;pointer-events:none}
 .top.loading .loadbar{opacity:1;animation:loadgo 9s cubic-bezier(.08,.7,.2,1) forwards}
 .top.done .loadbar{width:100%;opacity:0;transition:width .2s ease-out,opacity .35s .2s}
@@ -203,7 +250,7 @@ h1 .c{color:#f6d27a;animation-name:shadeN}
 @keyframes shadeN{0%,100%{color:#f6d27a}50%{color:#f3e3b0}}
 h1 small{color:#f6d27a}
 @media (prefers-reduced-motion:reduce){h1 .c:nth-child(even){color:#f3e3b0}}
-.title-art{filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))}
+.title-art{filter:none}
 .tagline{color:#f0d79a}
 .note{color:#cfe0ff}
 .online{background:rgba(9,15,34,.75);border:1px solid rgba(160,190,255,.25);color:#cfe0ff;box-shadow:none}
@@ -242,7 +289,7 @@ body:not([data-view=home]) .scene,body.browsing .scene,body.playing .scene{displ
 @media (max-height:620px){.scene{height:110px}.hero{padding-bottom:100px}}
 
 /* ===== app shortcuts in the sidebar ===== */
-.app{position:relative;width:38px;height:38px;flex:none;border:0;padding:0;border-radius:11px;background:transparent;cursor:pointer;display:grid;place-items:center;transition:transform .12s}
+.app{position:relative;width:40px;height:40px;flex:none;border:0;padding:0;border-radius:12px;background:transparent;cursor:pointer;display:grid;place-items:center;transition:transform .12s}
 .app .ico{width:32px;height:32px;border-radius:9px;overflow:hidden;display:grid;place-items:center;background:var(--c);color:#fff;font:700 .78rem Inter,system-ui,sans-serif;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 2px 6px rgba(0,0,0,.35)}
 .app .ico img{width:100%;height:100%;object-fit:cover;display:block}
 .app .ico.small img{width:22px;height:22px;object-fit:contain}
@@ -363,7 +410,7 @@ body[data-view=maclink] .lights{display:none}
 <radialGradient id="yglow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd674" stop-opacity=".6"/><stop offset="1" stop-color="#ffd674" stop-opacity="0"/></radialGradient>
 </defs>
 <g id="skyg"></g>
-<g id="yeartxt"><ellipse cx="800" cy="104" rx="280" ry="74" fill="url(#yglow)"/><ellipse cx="800" cy="104" rx="170" ry="48" fill="url(#yglow)"/><text class="yr" x="800" y="128" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-weight="900" font-size="86" fill="#fff6d2" stroke="#4a3206" stroke-width="3" paint-order="stroke">2027</text></g>
+<g id="yeartxt"><ellipse cx="800" cy="104" rx="280" ry="74" fill="url(#yglow)"/><ellipse cx="800" cy="104" rx="170" ry="48" fill="url(#yglow)"/><text class="yr" x="800" y="128" text-anchor="middle" font-family="'Baloo 2','Fredoka',system-ui,sans-serif" font-weight="800" font-size="80" fill="#fff4d2" stroke="#6b4a12" stroke-width="2.2" paint-order="stroke" letter-spacing="2">2027</text></g>
 </svg>
 <div class="hearts" id="hearts" aria-hidden="true"></div>
 
@@ -393,12 +440,76 @@ body[data-view=maclink] .lights{display:none}
       <input id="q" type="text" placeholder="Search or enter a link" aria-label="Search or enter a link" autocomplete="off" spellcheck="false">
     </div>
     <button class="pill acct" type="button" id="acctbtn" title="Your account"><span class="pi"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span><span id="acctname">Sign in</span></button>
+    <button class="pill" type="button" id="setbtn" title="Settings" aria-label="Settings"><span class="pi"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.6v3M12 18.4v3M2.6 12h3M18.4 12h3M5.1 5.1l2.1 2.1M16.8 16.8l2.1 2.1M18.9 5.1l-2.1 2.1M7.2 16.8l-2.1 2.1"/></svg></span></button>
     <div class="pill" aria-label="Clock"><span class="pi"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span><span id="clock"></span></div>
     <button class="sr" type="submit">Go</button>
   </form><div class="loadbar"></div></div>
 </header>
 
 
+<div id="userbg" aria-hidden="true"></div>
+<div class="lights" id="lights" aria-hidden="true"></div>
+<svg class="scene" id="winter" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax meet" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="lampglow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffe79a" stop-opacity=".85"/><stop offset="100%" stop-color="#ffe79a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="treeglow" cx="50%" cy="40%" r="60%"><stop offset="0%" stop-color="#bfe8ff" stop-opacity=".25"/><stop offset="100%" stop-color="#bfe8ff" stop-opacity="0"/></radialGradient>
+    <symbol id="pine" viewBox="0 0 60 92">
+      <rect x="26" y="74" width="8" height="16" fill="#6b4a2e"/>
+      <polygon points="30,4 51,40 9,40" fill="#2e7044"/><polygon points="30,24 55,64 5,64" fill="#276b3f"/><polygon points="30,44 60,88 0,88" fill="#2e7044"/>
+      <polygon points="30,4 39,22 21,22" fill="#eef6ff" opacity=".92"/><polygon points="30,24 43,45 17,45" fill="#eef6ff" opacity=".8"/><polygon points="30,44 47,68 13,68" fill="#eef6ff" opacity=".7"/>
+    </symbol>
+  </defs>
+  <path d="M0,176 C250,160 520,172 820,162 C1120,154 1360,172 1600,164 L1600,260 L0,260 Z" fill="#ccd8ee"/>
+  <use href="#pine" x="250" y="110" width="52" height="82"/><use href="#pine" x="620" y="116" width="48" height="76"/><use href="#pine" x="880" y="112" width="54" height="84"/><use href="#pine" x="1320" y="118" width="46" height="74"/>
+  <path d="M0,200 C300,182 600,198 900,186 C1200,176 1420,198 1600,190 L1600,260 L0,260 Z" fill="#eef4ff"/>
+  <!-- cabin -->
+  <g>
+    <ellipse cx="140" cy="222" rx="96" ry="14" fill="#ffffff" opacity=".7"/>
+    <rect x="80" y="152" width="120" height="68" rx="3" fill="#6d4b32"/>
+    <rect x="86" y="160" width="108" height="8" fill="#000" opacity=".12"/>
+    <polygon points="70,158 140,120 210,158" fill="#7d5739"/>
+    <polygon points="64,152 140,112 216,152" fill="#fbfdff"/>
+    <rect x="118" y="184" width="26" height="36" rx="2" fill="#3a2b20"/><circle cx="139" cy="203" r="1.6" fill="#f6d27a"/>
+    <g><rect x="90" y="170" width="22" height="20" rx="2" fill="#ffd87a"/><path d="M101,170v20M90,180h22" stroke="#6d4b32" stroke-width="1.4"/></g>
+    <g><rect x="152" y="170" width="22" height="20" rx="2" fill="#ffd87a"/><path d="M163,170v20M152,180h22" stroke="#6d4b32" stroke-width="1.4"/></g>
+    <rect x="168" y="118" width="16" height="26" fill="#6d4b32"/><rect x="165" y="113" width="22" height="8" rx="3" fill="#fbfdff"/>
+    <g fill="#c9d2e0" opacity=".55"><ellipse cx="178" cy="104" rx="6" ry="5"/><ellipse cx="184" cy="92" rx="8" ry="6"/><ellipse cx="176" cy="80" rx="10" ry="7"/></g>
+  </g>
+  <!-- snowman -->
+  <g>
+    <ellipse cx="330" cy="222" rx="40" ry="9" fill="#000" opacity=".08"/>
+    <circle cx="330" cy="206" r="26" fill="#ffffff"/><circle cx="330" cy="177" r="20" fill="#fbfdff"/><circle cx="330" cy="153" r="15" fill="#ffffff"/>
+    <circle cx="330" cy="200" r="2.4" fill="#3a3a3a"/><circle cx="330" cy="182" r="2.2" fill="#3a3a3a"/>
+    <circle cx="324" cy="150" r="1.8" fill="#2a2a2a"/><circle cx="334" cy="150" r="1.8" fill="#2a2a2a"/>
+    <polygon points="331,154 349,157 331,160" fill="#ff9a3c"/>
+    <path d="M311,176 L286,164 M292,170 L284,166" stroke="#7a5230" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+    <path d="M349,176 L376,166 M368,170 L378,160" stroke="#7a5230" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+    <path d="M316,163 q14,8 28,0 l-2,8 q-12,5 -24,0 z" fill="#d83a3a"/>
+    <polygon points="318,142 344,140 332,117" fill="#d83a3a"/><ellipse cx="331" cy="142" rx="16" ry="4.5" fill="#ffffff"/><circle cx="332" cy="116" r="5.5" fill="#ffffff"/>
+  </g>
+  <use href="#pine" x="430" y="96" width="78" height="118"/><use href="#pine" x="1030" y="100" width="72" height="112"/>
+  <!-- decorated tree + presents -->
+  <g>
+    <ellipse cx="1200" cy="150" rx="120" ry="110" fill="url(#treeglow)"/>
+    <rect x="1192" y="198" width="16" height="22" fill="#6b4a2e"/>
+    <polygon points="1200,92 1252,158 1148,158" fill="#2a7a46"/><polygon points="1200,126 1272,188 1128,188" fill="#27703f"/><polygon points="1200,158 1288,216 1112,216" fill="#2a7a46"/>
+    <polygon points="1200,92 1224,122 1176,122" fill="#eef6ff" opacity=".7"/><polygon points="1200,126 1232,152 1168,152" fill="#eef6ff" opacity=".6"/><polygon points="1200,158 1240,182 1160,182" fill="#eef6ff" opacity=".55"/>
+    <g><circle class="xlight" cx="1186" cy="138" r="3.4" fill="#ff5a5a"/><circle class="xlight" cx="1216" cy="146" r="3.4" fill="#ffd24a"/><circle class="xlight" cx="1200" cy="120" r="3.4" fill="#5aa6ff"/><circle class="xlight" cx="1176" cy="172" r="3.6" fill="#46c46a"/><circle class="xlight" cx="1226" cy="178" r="3.6" fill="#ff5a5a"/><circle class="xlight" cx="1200" cy="196" r="3.6" fill="#ffd24a"/><circle class="xlight" cx="1158" cy="200" r="3.6" fill="#5aa6ff"/><circle class="xlight" cx="1244" cy="202" r="3.6" fill="#46c46a"/></g>
+    <g class="xlight"><circle cx="1200" cy="86" r="13" fill="url(#lampglow)"/><polygon points="1200,74 1204,86 1216,86 1206,94 1210,106 1200,98 1190,106 1194,94 1184,86 1196,86" fill="#ffd24a" stroke="#f3b63a" stroke-width="1"/></g>
+    <g><rect x="1150" y="206" width="36" height="26" rx="2" fill="#d83a3a"/><path d="M1168,206v26M1150,219h36" stroke="#ffd24a" stroke-width="3"/></g>
+    <g><rect x="1192" y="210" width="30" height="22" rx="2" fill="#3a9e5a"/><path d="M1207,210v22M1192,221h30" stroke="#ff7a7a" stroke-width="3"/></g>
+    <g><rect x="1228" y="213" width="22" height="19" rx="2" fill="#5a86d8"/><path d="M1239,213v19M1228,222h22" stroke="#fff" stroke-width="2.4"/></g>
+  </g>
+  <!-- lamp post -->
+  <g>
+    <circle cx="1402" cy="146" r="22" fill="url(#lampglow)"/>
+    <rect x="1399" y="150" width="6" height="70" fill="#2b3550"/><rect x="1390" y="218" width="24" height="6" rx="2" fill="#2b3550"/>
+    <polygon points="1388,150 1416,150 1411,134 1393,134" fill="#2b3550"/><rect x="1391" y="128" width="22" height="7" rx="2" fill="#fbfdff"/>
+    <circle cx="1402" cy="145" r="6" fill="#ffe79a"/>
+  </g>
+</svg>
+<div id="snow" aria-hidden="true"></div>
+<div id="snow2" aria-hidden="true"></div>
 <main class="stage">
   <div class="online" id="online" hidden>Online: <span id="onlineN">1</span></div>
 
@@ -442,8 +553,9 @@ body[data-view=maclink] .lights{display:none}
         <video id="sharevid" muted playsinline></video>
         <span class="live"><i></i>The AI can see <b id="sharename">your screen</b>, only when you send a message</span>
         <label class="shtog"><input type="checkbox" id="shareon" checked> Include screen</label>
-        <label class="shtog" title="The AI looks at your screen by itself every few minutes and only speaks up when it notices something"><input type="checkbox" id="sharewatch"> Watch
-          <select id="watchevery" aria-label="How often the AI checks"><option value="2">every 2 min</option><option value="5">every 5 min</option><option value="10">every 10 min</option></select></label>
+        <label class="shtog" title="Shares your whole screen so the AI sees every app, window and tab you switch to. Turn off to share just one window."><input type="checkbox" id="sharefull" checked> See every window</label>
+        <label class="shtog" title="The AI keeps watching your screen on its own and speaks up when it notices a problem. You can also type a message anytime to ask it about what's on screen."><input type="checkbox" id="sharewatch"> Watch the whole time
+          <select id="watchevery" aria-label="How often the AI checks"><option value="0.33">live (~20 sec)</option><option value="0.5">every 30 sec</option><option value="1" selected>every 1 min</option><option value="2">every 2 min</option><option value="5">every 5 min</option><option value="10">every 10 min</option></select></label>
         <span class="watchstat" id="watchstat" aria-live="polite"></span>
         <button type="button" class="btn ghost" id="sharepeek">Preview &amp; hide areas</button>
         <button type="button" class="btn ghost" id="sharereview">Review my screen</button>
@@ -704,13 +816,14 @@ const iconSrc = d => PROXY_MODE ? "/icon?d=" + encodeURIComponent(d) : "https://
   const parts = [], rockets = [];
   const COLORS = ["#ffd36b", "#ff5d7a", "#6fd2ff", "#b98bff", "#8affc1", "#ffffff", "#ffa14a"];
   const rand = (a, b) => a + Math.random() * (b - a);
-  const pick = () => COLORS[(Math.random() * COLORS.length) | 0];
+  const XMAS = ["#ff4d5e", "#ff9aa3", "#53e08a", "#bff7cf", "#ffffff", "#ffd36b"];
+  const pick = () => { const a = document.body.classList.contains("xmas") ? XMAS : COLORS; return a[(Math.random() * a.length) | 0]; };
   function launch(){
     const W = c.width, H = c.height, tx = rand(W * 0.15, W * 0.85), ty = rand(H * 0.1, H * 0.4), sx = tx + rand(-40, 40);
-    rockets.push({ x: sx, y: H * 0.74, ty, vx: (tx - sx) / 62, vy: -rand(6.6, 8.6), color: pick() });
+    rockets.push({ x: sx, y: H * 0.74, ty, vx: (tx - sx) / 62, vy: -rand(4.0, 5.2), color: pick() });
   }
   function burst(px, py, color){
-    const n = LITE ? 26 : 66, speed = LITE ? 3.4 : 4.7;
+    const n = LITE ? 26 : 66, speed = LITE ? 2.2 : 3.1;
     for (let i = 0; i < n; i++){
       const a = (i / n) * 6.2832 + rand(-0.05, 0.05), sp = speed * rand(0.35, 1);
       parts.push({ x: px, y: py, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, r: LITE ? 1.6 : 2, color: Math.random() < 0.14 ? "#ffffff" : color });
@@ -718,17 +831,17 @@ const iconSrc = d => PROXY_MODE ? "/icon?d=" + encodeURIComponent(d) : "https://
   }
   function frame(){
     if (!running) return;
-    x.globalCompositeOperation = "source-over";
-    x.fillStyle = LITE ? "rgba(9,5,20,0.34)" : "rgba(9,5,20,0.17)";   // fades the old frame into a trail
+    x.globalCompositeOperation = "destination-out";   // fade old sparks WITHOUT painting over the nebula behind
+    x.fillStyle = LITE ? "rgba(0,0,0,0.30)" : "rgba(0,0,0,0.14)";
     x.fillRect(0, 0, c.width, c.height);
     x.globalCompositeOperation = "lighter";
     for (let i = rockets.length - 1; i >= 0; i--){
-      const r = rockets[i]; r.x += r.vx; r.y += r.vy; r.vy += 0.12;
+      const r = rockets[i]; r.x += r.vx; r.y += r.vy; r.vy += 0.07;
       x.fillStyle = r.color; x.beginPath(); x.arc(r.x, r.y, 2, 0, 6.2832); x.fill();
       if (r.vy >= -0.6 || r.y <= r.ty){ burst(r.x, r.y, r.color); rockets.splice(i, 1); }
     }
     for (let i = parts.length - 1; i >= 0; i--){
-      const p = parts[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.045; p.vx *= 0.985; p.vy *= 0.985; p.life -= 0.016;
+      const p = parts[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.028; p.vx *= 0.988; p.vy *= 0.988; p.life -= 0.010;
       if (p.life <= 0){ parts.splice(i, 1); continue; }
       x.globalAlpha = p.life < 1 ? p.life : 1; x.fillStyle = p.color;
       x.beginPath(); x.arc(p.x, p.y, p.r, 0, 6.2832); x.fill();
@@ -1290,7 +1403,7 @@ async function askFreeDirect(msgs, signal, onText){
 // ---- screen sharing with the AI ----
 // You pick a screen, window or tab in the browser's own picker. Nothing is sent until you send a message,
 // and then only one still picture of it, with the areas you hid blacked out. Pictures are never saved.
-const SHARE = { stream: null, hides: [], idle: null };
+const SHARE = { stream: null, hides: [], idle: null, full: (function(){try{return localStorage.getItem("gf_sharefull")!=="0"}catch(e){return true}})() };
 const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
 document.body.appendChild($("peek"));                    // above the top bar and decorations
 if (!canShare) $("sharebtn").hidden = true;
@@ -1299,7 +1412,7 @@ async function startShare(){
   if (SHARE.stream) return;
   let st;
   try {
-    st = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "window", frameRate: { max: 5 } }, audio: false,
+    st = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: SHARE.full ? "monitor" : "window", frameRate: { max: 5 } }, audio: false,
       selfBrowserSurface: "exclude", surfaceSwitching: "include", systemAudio: "exclude" });
   } catch (e) { if (e && e.name !== "NotAllowedError" && e.name !== "AbortError") bubble("error", "Screen sharing didn't start: " + (e.message || e.name)); return; }
   const tr = st.getVideoTracks()[0];
@@ -1354,6 +1467,12 @@ $("peekc").addEventListener("pointerup", e => {
 });
 $("sharebtn").onclick = () => SHARE.stream ? stopShare() : startShare();
 $("sharestop").onclick = stopShare;
+$("sharefull").checked = SHARE.full;
+$("sharefull").addEventListener("change", function(){
+  SHARE.full = this.checked;
+  try { localStorage.setItem("gf_sharefull", this.checked ? "1" : "0"); } catch(e){}
+  if (SHARE.stream) { stopShare(); startShare(); }   // re-pick with the new scope
+});
 $("sharepeek").onclick = () => { $("peek").hidden = false; drawPeek(); };
 $("peekdone").onclick = () => { $("peek").hidden = true; };
 $("peekclear").onclick = () => { SHARE.hides = []; drawPeek(); };
@@ -1385,8 +1504,11 @@ async function watchLook(){
   } catch (e) { $("watchstat").textContent = "Watch: couldn't reach the AI"; }
   finally { WATCH.busy = false; }
 }
-function startWatch(){ clearInterval(WATCH.timer); WATCH.last = null; $("sharewatch").checked = true; const mins = +$("watchevery").value || 2;
-  WATCH.timer = setInterval(watchLook, mins * 60 * 1000); $("watchstat").textContent = "Watching, every " + mins + " min"; setTimeout(watchLook, 1500); }
+function startWatch(){ clearInterval(WATCH.timer); WATCH.last = null; $("sharewatch").checked = true; const mins = +$("watchevery").value || 1;
+  const secs = Math.round(mins * 60);
+  WATCH.timer = setInterval(watchLook, Math.max(8, secs) * 1000);
+  $("watchstat").textContent = secs < 60 ? "Watching live, every " + secs + "s" : "Watching, every " + mins + " min";
+  setTimeout(watchLook, 1200); }
 function stopWatch(keepNote){ clearInterval(WATCH.timer); WATCH.timer = null; const c = $("sharewatch"); if (c) c.checked = false; if (!keepNote && $("watchstat")) $("watchstat").textContent = ""; }
 $("sharewatch").onchange = e => e.target.checked ? startWatch() : stopWatch();
 $("watchevery").onchange = () => { if (WATCH.timer) startWatch(); };
@@ -1628,6 +1750,94 @@ initTabs();
       try { fetch("/account/data", { method: "PUT", keepalive: true, headers: { "content-type": "application/json", "x-gf-account": "1" }, body: JSON.stringify({ ts: Date.now(), data: d }) }); lastSent = s; } catch (e) {} };
     addEventListener("pagehide", bye); document.addEventListener("visibilitychange", () => { if (document.hidden) push().catch(bye); });
   }
+})();
+</script>
+<script>
+/* ---- Personalize: custom background photo, hide girls, edit title ---- */
+(function(){
+  var LS = { get:function(k){try{return localStorage.getItem(k)}catch(e){return null}},
+             set:function(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}},
+             del:function(k){try{localStorage.removeItem(k)}catch(e){}} };
+  var K_BG="gf_bg", K_HIDE="gf_hidegirls", K_TITLE="gf_title", K_THEME="gf_theme";
+  var esc=function(s){return String(s).replace(/[<&>"]/g,function(c){return{"<":"&lt;","&":"&amp;",">":"&gt;",'"':"&quot;"}[c]})};
+  var $=function(id){return document.getElementById(id)};
+  var titleEl=$("title"), rowEl=titleEl?titleEl.querySelector(".row"):null;
+  var artImg=document.querySelector(".title-art"), origArt=artImg?artImg.getAttribute("src"):"";
+  var tagEl=document.querySelector(".tagline"), origTag=tagEl?tagEl.textContent:"";
+  function applyTheme(t){
+    var x = t==="xmas";
+    document.body.classList.toggle("xmas", x);
+    if(artImg) artImg.setAttribute("src", x ? "/art_santa.png" : origArt);
+    if(tagEl) tagEl.textContent = x ? "ayden wishes you a merry christmas" : origTag;
+  }
+  var origRow=rowEl?rowEl.innerHTML:"", origAria=titleEl?titleEl.getAttribute("aria-label"):"";
+
+  function applyBg(v){
+    var el=$("userbg"); if(!el) return;
+    if(v){ el.style.backgroundImage='url("'+v.replace(/"/g,'%22')+'")'; el.style.display="block"; document.body.classList.add("custombg"); }
+    else { el.style.backgroundImage=""; el.style.display="none"; document.body.classList.remove("custombg"); }
+  }
+  function applyHide(on){
+    var img=document.querySelector(".title-art"); if(img) img.style.display=on?"none":"";
+  }
+  function applyTitle(t){
+    if(!rowEl) return;
+    if(t && t.trim()){ rowEl.innerHTML='<span class="big fx" aria-hidden="true">'+esc(t.trim())+'</span>'; if(titleEl) titleEl.setAttribute("aria-label",t.trim()); }
+    else { rowEl.innerHTML=origRow; if(titleEl) titleEl.setAttribute("aria-label",origAria); }
+  }
+
+  // apply saved prefs on load
+  applyBg(LS.get(K_BG)); applyHide(LS.get(K_HIDE)==="1"); applyTitle(LS.get(K_TITLE)); applyTheme(LS.get(K_THEME)||"ny");
+
+  var modal=null;
+  function build(){
+    modal=document.createElement("div"); modal.id="setm"; modal.hidden=true;
+    modal.innerHTML='<div class="box"><button class="x" aria-label="Close">\u00d7</button>'
+      +'<h3>Settings</h3><p class="sub">Personalize your home page. Saved on this device.</p>'
+      +'<div class="fld"><span class="lab">Background photo</span>'
+        +'<div class="btns"><button class="act" id="st_pick">Choose photo\u2026</button>'
+        +'<button class="ghost" id="st_bgreset">Reset</button></div>'
+        +'<input type="url" id="st_bgurl" placeholder="\u2026or paste an image URL" style="margin-top:9px">'
+        +'<p class="hint" id="st_bgnote">Uploaded photos are stored only in this browser.</p>'
+        +'<input type="file" id="st_file" accept="image/*" hidden></div>'
+      +'<div class="fld"><span class="lab">Theme</span>'
+        +'<select id="st_theme"><option value="ny">New Year (2027)</option><option value="xmas">Christmas</option></select>'
+        +'<p class="hint">New Year is the default. Christmas brings back Santa hats, snow and red &amp; green.</p></div>'
+      +'<div class="fld"><div class="tog"><span class="lab" style="margin:0">Show the Girlfriends</span>'
+        +'<input type="checkbox" id="st_girls"></div></div>'
+      +'<div class="fld"><span class="lab">Title text</span>'
+        +'<input type="text" id="st_title" placeholder="100 Girlfriends" maxlength="40">'
+        +'<div class="btns"><button class="act" id="st_savetitle">Save title</button>'
+        +'<button class="ghost" id="st_titlereset">Reset</button></div></div>'
+      +'</div>';
+    document.body.appendChild(modal);
+    modal.addEventListener("click",function(e){ if(e.target===modal||e.target.classList.contains("x")) close(); });
+    $("st_pick").onclick=function(){ $("st_file").click(); };
+    $("st_file").onchange=function(){
+      var f=this.files&&this.files[0]; if(!f) return;
+      if(f.size>4.5*1024*1024){ $("st_bgnote").textContent="That image is large \u2014 it may be too big to save. A URL works for big images."; }
+      var r=new FileReader();
+      r.onload=function(){ var d=r.result; applyBg(d); if(!LS.set(K_BG,d)){ $("st_bgnote").textContent="Applied, but too large to save on this device \u2014 use an image URL to keep it."; } else { $("st_bgnote").textContent="Saved on this device."; } };
+      r.readAsDataURL(f);
+    };
+    $("st_bgurl").addEventListener("change",function(){ var v=this.value.trim(); if(v){ applyBg(v); LS.set(K_BG,v); $("st_bgnote").textContent="Saved on this device."; } });
+    $("st_bgreset").onclick=function(){ applyBg(""); LS.del(K_BG); $("st_bgurl").value=""; $("st_bgnote").textContent="Background reset to the New Year theme."; };
+    $("st_theme").onchange=function(){ var t=this.value; applyTheme(t); LS.set(K_THEME,t); };
+    $("st_girls").onchange=function(){ var hide=!this.checked; applyHide(hide); LS.set(K_HIDE,hide?"1":"0"); };
+    $("st_savetitle").onclick=function(){ var v=$("st_title").value; applyTitle(v); if(v&&v.trim()) LS.set(K_TITLE,v.trim()); else LS.del(K_TITLE); };
+    $("st_titlereset").onclick=function(){ applyTitle(""); LS.del(K_TITLE); $("st_title").value=""; };
+  }
+  function open(){
+    if(!modal) build();
+    $("st_theme").value = LS.get(K_THEME)==="xmas" ? "xmas" : "ny";
+    $("st_girls").checked = LS.get(K_HIDE)!=="1";
+    $("st_title").value = LS.get(K_TITLE)||"";
+    var bg=LS.get(K_BG)||""; $("st_bgurl").value = bg.slice(0,5)==="data:" ? "" : bg;
+    modal.hidden=false;
+  }
+  function close(){ if(modal) modal.hidden=true; }
+  var btn=$("setbtn"); if(btn) btn.addEventListener("click",open);
+  document.addEventListener("keydown",function(e){ if(e.key==="Escape") close(); });
 })();
 </script>
 </body>

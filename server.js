@@ -1166,6 +1166,12 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
       return res.end(fs.readFileSync(path.join(__dirname, 'public', 'maclink.html')));
     }
+    if (url.pathname === '/art_santa.png') {          // Christmas-theme hats image (public/art_santa.png)
+      const file = path.join(__dirname, 'public', 'art_santa.png');
+      if (!fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' });
+      return res.end(fs.readFileSync(file));
+    }
     if (url.pathname.startsWith('/g/')) {            // games you host yourself (public/games/*.html)
       const name = url.pathname.slice(3), file = path.join(__dirname, 'public', 'games', name);
       if (!/^[a-z0-9-]+\.html$/.test(name) || !fs.existsSync(file)) { res.writeHead(404, { 'content-type': 'text/html' }); return res.end(page('Not found', 'That game does not exist.')); }
