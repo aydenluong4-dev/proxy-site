@@ -137,6 +137,16 @@ body.xmas h1 .c{color:#6fa3ff;animation:xshade 2.4s ease-in-out infinite!importa
 body.xmas.lite h1 .c{animation:none!important}body.xmas.lite h1 .c:nth-child(even){color:#c4dbff}
 @media (prefers-reduced-motion:reduce){body.xmas h1 .c{animation:none!important}body.xmas h1 .c:nth-child(even){color:#c4dbff}}
 body.xmas .tagline{color:#9cc0ff}
+/* christmas: the old blue bars (top bar + taskbar). new year keeps the gold ones */
+body.xmas{--chrome:#0f1a2d;--ctl:#18263f;--ctl2:#22345a;--bd:#2a3d63;--hot:#2f6fd1}
+body.xmas .top{background:#0f1a2d;color:#eef3fb;border-bottom:1px solid #0a1322;box-shadow:none}
+body.xmas .eng,body.xmas .addr,body.xmas .pill{background:#0a1322}
+body.xmas .loadbar{background:#6fa3ff}
+body.xmas .side{background:rgba(15,26,45,.92);border-color:#2a3d63;box-shadow:0 10px 30px rgba(0,0,0,.5),inset 0 1px 0 rgba(140,180,255,.1)}
+body.xmas .logo{background:#2f6fd1}body.xmas .logo:hover{background:#3b7ae0}
+body.xmas .sbtn.on{background:#2f6fd1;color:#fff}body.xmas .side .sbtn.on{box-shadow:0 0 0 2px rgba(111,163,255,.55)}
+body.xmas .sdiv{background:#26375a}
+body.xmas .app .tip{border-color:#2a3d63}
 @media (prefers-reduced-motion:no-preference){
   #winter .bulb{animation:bulb 1.8s ease-in-out infinite}
   #winter .b1{animation-delay:-.6s}#winter .b2{animation-delay:-1.2s}
