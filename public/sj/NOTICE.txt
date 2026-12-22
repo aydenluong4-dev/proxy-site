@@ -14,3 +14,6 @@ message after the first.
 
 Also changed (Dec 21 2026): same-site check is built in instead of downloading publicsuffix.org's list
 (search "sj-site"), and requests reconnect to the relay and retry after a drop (search "$sjReconnect").
+
+Also changed (Dec 22 2026): the rewriter is compiled once and trimmed after big jobs ("sj-once", "sj-trim"), pages start
+their own network client only when they open a WebSocket, and the worker finishes setup after waking ("sj-wake", "$sjLoad").

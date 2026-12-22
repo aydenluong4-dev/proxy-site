@@ -424,6 +424,11 @@ body[data-view=maclink] .lights{display:none}
 </style>
 </head>
 <body>
+<script>
+// the browser tab's name: your own (Settings > Browser tab name), or the page you're on
+function tabName(title){ var n=""; try{ n=(localStorage.getItem("gf_tabname")||"").trim(); }catch(e){} return n || (!title || title==="Home" ? "100 Girlfriends" : title+" - 100 Girlfriends"); }
+document.title=tabName("Home");
+</script>
 <script>try{if(localStorage.getItem("gf_theme")==="xmas")document.body.classList.add("xmas")}catch(e){}</script>
 <script>
 // Light mode for Chromebooks and other low-power devices: fewer effects, so pages stay smooth.
@@ -870,7 +875,7 @@ function setTab(title, host, letter, tab){
     img.onload = () => { if (tb.tok === tok && img.naturalWidth >= 16) { f.textContent = ""; f.appendChild(img); } };
     img.src = iconSrc(host);
   }
-  if (tb === T) document.title = title === "Home" ? "100 Girlfriends" : title + " - 100 Girlfriends";
+  if (tb === T) document.title = tabName(title);
   saveTabs();
 }
 function setAddr(u, tab){
@@ -925,7 +930,7 @@ function render(){
   });
   if (T.game) $("ptitle").textContent = T.game.name;
   document.querySelectorAll(".app[data-name]").forEach(b => b.classList.toggle("on", b.dataset.name === T.app));
-  document.title = T.title === "Home" ? "100 Girlfriends" : (T.title || "") + " - 100 Girlfriends";
+  document.title = tabName(T.title);
   if (document.activeElement !== $("q")) $("q").value = T.addr || "";
   drawLoading(T.loading);
 }
@@ -1043,13 +1048,15 @@ function sjReady(){
   if (SJ.p) return SJ.p;
   SJ.p = (async () => {
     try {
-      if (!window.$scramjetLoadController) await loadScript("/sj/scramjet.all.js?v=4");
+      if (!window.$scramjetLoadController) await loadScript("/sj/scramjet.all.js?v=5");
       await sjRepairDb();
       const { ScramjetController } = $scramjetLoadController();
       const ctl = new ScramjetController({
         prefix: "/scramjet/",
         wisp: (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/wisp/",
-        files: { wasm: "/sj/scramjet.wasm.wasm", all: "/sj/scramjet.all.js?v=4", sync: "/sj/scramjet.sync.js" }
+        files: { wasm: "/sj/scramjet.wasm.wasm", all: "/sj/scramjet.all.js?v=5", sync: "/sj/scramjet.sync.js" },
+        // on Chromebooks and other small machines, skip the engine's debugging maps: they can double what big apps need in memory
+        flags: { sourcemaps: !window.LITE }
       });
       // the page sets up the engine's storage first; only then does the worker start (the other order breaks it)
       await Promise.race([ctl.init(), new Promise((_, no) => setTimeout(() => no(new Error("engine setup timeout")), 12000))]);
@@ -1920,6 +1927,11 @@ initTabs();
         +'<input type="text" id="st_title" placeholder="100 Girlfriends" maxlength="40">'
         +'<div class="btns"><button class="act" id="st_savetitle">Save title</button>'
         +'<button class="ghost" id="st_titlereset">Reset</button></div></div>'
+      +'<div class="fld"><span class="lab">Browser tab name</span>'
+        +'<input type="text" id="st_tabname" placeholder="100 Girlfriends" maxlength="60" aria-label="Browser tab name">'
+        +'<div class="btns"><button class="act" id="st_savetab">Save tab name</button>'
+        +'<button class="ghost" id="st_tabreset">Reset</button></div>'
+        +'<p class="hint">Shown on the tab at the top of your browser, on every page. Reset goes back to showing the page you\'re on.</p></div>'
       +'</div>';
     document.body.appendChild(modal);
     modal.addEventListener("click",function(e){ if(e.target===modal||e.target.classList.contains("x")) close(); });
@@ -1937,6 +1949,10 @@ initTabs();
     $("st_engine").onchange=function(){ LS.set("gf_engine",this.value); };
     $("st_girls").onchange=function(){ var hide=!this.checked; applyHide(hide); LS.set(K_HIDE,hide?"1":"0"); };
     $("st_savetitle").onclick=function(){ var v=$("st_title").value; applyTitle(v); if(v&&v.trim()) LS.set(K_TITLE,v.trim()); else LS.del(K_TITLE); };
+    var showTab=function(){ document.title=tabName(typeof T!=="undefined"&&T?T.title:"Home"); };
+    $("st_savetab").onclick=function(){ var v=$("st_tabname").value.trim(); if(v) LS.set("gf_tabname",v); else LS.del("gf_tabname"); showTab(); };
+    $("st_tabname").onkeydown=function(e){ if(e.key==="Enter") $("st_savetab").click(); };
+    $("st_tabreset").onclick=function(){ LS.del("gf_tabname"); $("st_tabname").value=""; showTab(); };
     $("st_titlereset").onclick=function(){ applyTitle(""); LS.del(K_TITLE); $("st_title").value=""; };
   }
   function open(){
@@ -1945,6 +1961,7 @@ initTabs();
     $("st_engine").value = LS.get("gf_engine")==="classic" ? "classic" : "fast";
     $("st_girls").checked = LS.get(K_HIDE)!=="1";
     $("st_title").value = LS.get(K_TITLE)||"";
+    $("st_tabname").value = LS.get("gf_tabname")||"";
     var bg=LS.get(K_BG)||""; $("st_bgurl").value = bg.slice(0,5)==="data:" ? "" : bg;
     modal.hidden=false;
   }
