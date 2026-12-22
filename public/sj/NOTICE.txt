@@ -11,3 +11,6 @@ for it. Search the file for "$sjEp" to find the changed code.
 WebSockets now run through sjws.js (appended to scramjet.all.js; the readable copy is public/sj/sjws.js),
 a small RFC 6455 client over epoxy's raw TCP/TLS streams, because the bundled epoxy WebSocket drops every
 message after the first.
+
+Also changed (Dec 21 2026): same-site check is built in instead of downloading publicsuffix.org's list
+(search "sj-site"), and requests reconnect to the relay and retry after a drop (search "$sjReconnect").

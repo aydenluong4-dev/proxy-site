@@ -1,6 +1,6 @@
 // Fast proxy engine: this service worker sends every request a proxied page makes
 // (pages, scripts, videos, live connections) through the server's /wisp/ relay.
-importScripts("/sj/scramjet.all.js?v=3");
+importScripts("/sj/scramjet.all.js?v=4");
 const { ScramjetServiceWorker } = $scramjetLoadWorker();
 const scramjet = new ScramjetServiceWorker();
 self.addEventListener("install", () => self.skipWaiting());

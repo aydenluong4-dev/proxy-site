@@ -795,7 +795,8 @@ const iconSrc = d => PROXY_MODE ? "/icon?d=" + encodeURIComponent(d) : "https://
     build(x0, w);
   }
   fit(); let t = null; addEventListener("resize", () => { clearTimeout(t); t = setTimeout(fit, 150); });
-  new MutationObserver(fit).observe(document.body, { attributes: true, attributeFilter: ["data-view"] });
+  // also redraw when the theme changes: if the page opened on Christmas, the city was hidden and never got drawn
+  new MutationObserver(fit).observe(document.body, { attributes: true, attributeFilter: ["data-view", "class"] });
 })();
 
 // New Year fireworks: rockets rise and burst every 10-20s. Light on phones and Chromebooks:
@@ -1042,13 +1043,13 @@ function sjReady(){
   if (SJ.p) return SJ.p;
   SJ.p = (async () => {
     try {
-      if (!window.$scramjetLoadController) await loadScript("/sj/scramjet.all.js?v=3");
+      if (!window.$scramjetLoadController) await loadScript("/sj/scramjet.all.js?v=4");
       await sjRepairDb();
       const { ScramjetController } = $scramjetLoadController();
       const ctl = new ScramjetController({
         prefix: "/scramjet/",
         wisp: (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/wisp/",
-        files: { wasm: "/sj/scramjet.wasm.wasm", all: "/sj/scramjet.all.js?v=3", sync: "/sj/scramjet.sync.js" }
+        files: { wasm: "/sj/scramjet.wasm.wasm", all: "/sj/scramjet.all.js?v=4", sync: "/sj/scramjet.sync.js" }
       });
       // the page sets up the engine's storage first; only then does the worker start (the other order breaks it)
       await Promise.race([ctl.init(), new Promise((_, no) => setTimeout(() => no(new Error("engine setup timeout")), 12000))]);
