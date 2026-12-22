@@ -593,7 +593,7 @@ window.GF_BOOT=null; // the server fills this in for signed-in people
 // Accounts: put this account's saved tabs, settings and game saves back before the page starts.
 (function(){
   const B = window.GF_BOOT; let ls; try { ls = localStorage; ls.getItem("x"); } catch (e) { return; }
-  const NOSYNC = k => /^gf-sync|^gfid$|^effects$|^maclink-/.test(k);
+  const NOSYNC = k => /^gf-sync|^gfid$|^effects$|^maclink-|^[\w.-]+\.[a-z]{2,}(:\d+)?@|^\$scramjet/i.test(k);   // + data the fast engine keeps for each site
   const clearMine = () => { Object.keys(ls).forEach(k => { if (!NOSYNC(k)) ls.removeItem(k); }); try { sessionStorage.removeItem("tabs"); sessionStorage.removeItem("aichat"); } catch (e) {} };
   const prev = ls.getItem("gf-sync-user") || "";
   if (!B || !B.user) { if (prev) { clearMine(); ls.removeItem("gf-sync-user"); ls.removeItem("gf-sync-ts"); } return; }
@@ -966,7 +966,7 @@ function closeTab(tb){
 }
 function makeFrame(tb){
   const f = document.createElement("iframe");
-  f.className = "wframe"; f.title = "Web page"; f.setAttribute("allow", "fullscreen");
+  f.className = "wframe"; f.title = "Web page"; f.setAttribute("allow", "fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-read; clipboard-write; microphone; camera; display-capture");
   f.addEventListener("load", () => onFrameLoad(tb));
   $("results").appendChild(f);
   return f;
@@ -1031,6 +1031,60 @@ function setActive(name){
 window.goHome = goHome;
 function goHome(){ closeGame(); setActive(null); $("snote").textContent = ""; $("hq").value = ""; show("home"); }
 function openGames(){ closeGame(); setActive(null); show("games"); }
+// ---- fast proxy engine (Scramjet): runs in the browser and sends everything a site does
+// (scripts, videos, live connections) through the server's relay. Loads only when first needed. ----
+const SJ = { ctl: null, p: null, failed: false };
+function engineFast(){ try { return localStorage.getItem("gf_engine") !== "classic"; } catch (e) { return true; } }
+function loadScript(src){ return new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("could not load " + src)); document.head.appendChild(s); }); }
+function sjReady(){
+  if (SJ.ctl) return Promise.resolve(SJ.ctl);
+  if (SJ.failed || !PROXY_MODE || !engineFast() || !("serviceWorker" in navigator) || !window.isSecureContext) return Promise.resolve(null);
+  if (SJ.p) return SJ.p;
+  SJ.p = (async () => {
+    try {
+      if (!window.$scramjetLoadController) await loadScript("/sj/scramjet.all.js?v=3");
+      await sjRepairDb();
+      const { ScramjetController } = $scramjetLoadController();
+      const ctl = new ScramjetController({
+        prefix: "/scramjet/",
+        wisp: (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/wisp/",
+        files: { wasm: "/sj/scramjet.wasm.wasm", all: "/sj/scramjet.all.js?v=3", sync: "/sj/scramjet.sync.js" }
+      });
+      // the page sets up the engine's storage first; only then does the worker start (the other order breaks it)
+      await Promise.race([ctl.init(), new Promise((_, no) => setTimeout(() => no(new Error("engine setup timeout")), 12000))]);
+      await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+      await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error("service worker timeout")), 10000))]);
+      SJ.ctl = ctl; return ctl;
+    } catch (e) { console.warn("fast engine is off, using the classic one:", e); SJ.failed = true; SJ.p = null; return null; }
+  })();
+  return SJ.p;
+}
+// start loading it the moment you look like you're about to browse, so the first site opens fast
+(function(){
+  const warm = () => { sjReady(); };
+  ["hq", "q"].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener("focus", warm, { once: true }); });
+  const apps = document.getElementById("sapps"); if (apps) apps.addEventListener("pointerenter", warm, { once: true });
+  if (!window.LITE) setTimeout(() => (window.requestIdleCallback || setTimeout)(warm), 4000);
+})();
+// if the engine's storage was created empty (e.g. by an older version of this page), wipe it so it's rebuilt
+function sjRepairDb(){
+  return new Promise(done => {
+    let r; try { r = indexedDB.open("$scramjet"); } catch (e) { return done(); }
+    r.onupgradeneeded = () => { try { r.transaction.abort(); } catch (e) {} };   // didn't exist: leave it for the engine to create
+    r.onerror = () => done();
+    r.onsuccess = () => {
+      const db = r.result, ok = db.objectStoreNames.contains("config") && db.objectStoreNames.contains("cookies");
+      db.close();
+      if (ok) return done();
+      const d = indexedDB.deleteDatabase("$scramjet"); d.onsuccess = d.onerror = d.onblocked = () => done();
+    };
+  });
+}
+function frameSrcFor(target){
+  // never make you wait on the engine: if it isn't up within 8s (blocked service workers, very slow wifi), this page uses Classic
+  const late = new Promise(r => setTimeout(() => r(null), 8000));
+  return Promise.race([sjReady(), late]).then(ctl => ctl ? ctl.encodeUrl(target) : "/go?url=" + encodeURIComponent(target));
+}
 function openTarget(target){
   if (!PROXY_MODE) { noServer(); return; }
   closeGame(); show("results");
@@ -1042,7 +1096,9 @@ function openTarget(target){
   const own = target.indexOf(location.origin + "/search?") === 0;
   if (own) setTab((new URL(target).searchParams.get("q") || "Search") + " - Search", "bing.com");
   T.nav = 0;
-  T.frame.src = own ? target.slice(location.origin.length) : "/go?url=" + encodeURIComponent(target);
+  if (own) { T.frame.src = target.slice(location.origin.length); return; }
+  const tb = T, tok = tb.navTok = (tb.navTok || 0) + 1;
+  frameSrcFor(target).then(src => { if (tb.frame && tb.navTok === tok) tb.frame.src = src; });
 }
 // Shown when this page was opened without server.js running behind it, so nothing can load.
 let toastTimer = null;
@@ -1084,6 +1140,20 @@ function onFrameLoad(tb){
       const q = new URL(w.location.href).searchParams.get("q") || "";
       setAddr(location.origin + "/search?q=" + encodeURIComponent(q), tb); setTab((q || "Search") + " - Search", "bing.com", null, tb);
     }
+    if (w.location.pathname.indexOf("/scramjet/") === 0 && SJ.ctl) {
+      let real = ""; try { real = SJ.ctl.decodeUrl(w.location.href); } catch (e) {}
+      if (/^https?:/i.test(real)) { const host = new URL(real).hostname; setAddr(real, tb); setTab((w.document.title || "").trim() || host.replace(/^www\./, ""), host, null, tb); }
+    }
+    if (w.location.pathname === "/search") {
+      w.document.addEventListener("click", e => {
+        const a = e.target.closest && e.target.closest('a[href*="/go?url="]'); if (!a || !engineFast() || e.ctrlKey || e.metaKey) return;
+        let u = ""; try { u = new URL(a.href).searchParams.get("url") || ""; } catch (x) {}
+        if (!/^https?:/i.test(u)) return;
+        e.preventDefault(); setLoading(true, tb);
+        const tok = tb.navTok = (tb.navTok || 0) + 1;
+        frameSrcFor(u).then(src => { if (tb.frame && tb.navTok === tok) tb.frame.src = src; });
+      }, true);
+    }
     const u = new URL(w.location.href).searchParams.get("url");
     if (u) {
       const host = new URL(u).hostname;
@@ -1095,6 +1165,16 @@ function onFrameLoad(tb){
   } catch (e) { /* blank frame */ }
 }
 const frameWin = () => { try { return T.frame ? T.frame.contentWindow : null; } catch (e) { return null; } };
+setInterval(() => {
+  if (!SJ.ctl || !T || T.view !== "results" || !T.frame || document.hidden) return;
+  try {
+    const w = T.frame.contentWindow; if (!w || w.location.pathname.indexOf("/scramjet/") !== 0) return;
+    const real = SJ.ctl.decodeUrl(w.location.href); if (!/^https?:/i.test(real)) return;
+    const host = new URL(real).hostname, title = (w.document.title || "").trim() || host.replace(/^www\./, "");
+    if (T.addr !== real) setAddr(real, T);
+    if (T.title !== title) setTab(title, host, null, T);
+  } catch (e) {}
+}, 1500);
 $("nback").onclick = () => {
   if (browsing()) { window.frameBack(); }
   else if (playing()) closeGame();
@@ -1721,7 +1801,7 @@ initTabs();
   $("acctbtn").onclick = () => { me ? showMe() : showForm("in"); box.hidden = false; };
 
   // Saving: every few seconds, if anything changed, send it to the account.
-  const NOSYNC = k => /^gf-sync|^gfid$|^effects$|^maclink-/.test(k);
+  const NOSYNC = k => /^gf-sync|^gfid$|^effects$|^maclink-|^[\w.-]+\.[a-z]{2,}(:\d+)?@|^\$scramjet/i.test(k);   // + data the fast engine keeps for each site
   function snapshot() {
     const d = { ls: {} }; let size = 0;
     const items = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!NOSYNC(k)) items.push([k, localStorage.getItem(k) || ""]); } } catch (e) {}
@@ -1827,6 +1907,9 @@ initTabs();
         +'<input type="url" id="st_bgurl" placeholder="\u2026or paste an image URL" style="margin-top:9px">'
         +'<p class="hint" id="st_bgnote">Uploaded photos are stored only in this browser.</p>'
         +'<input type="file" id="st_file" accept="image/*" hidden></div>'
+      +'<div class="fld"><span class="lab">Proxy engine</span>'
+        +'<select id="st_engine"><option value="fast">Fast (recommended)</option><option value="classic">Classic</option></select>'
+        +'<p class="hint">Fast runs in your browser and handles YouTube, Discord and other big apps. Switch to Classic if a site works better there. Applies to the next page you open.</p></div>'
       +'<div class="fld"><span class="lab">Theme</span>'
         +'<select id="st_theme"><option value="ny">New Year (2027)</option><option value="xmas">Christmas</option></select>'
         +'<p class="hint">New Year is the default. Christmas brings back Santa hats, snow and red &amp; green.</p></div>'
@@ -1850,6 +1933,7 @@ initTabs();
     $("st_bgurl").addEventListener("change",function(){ var v=this.value.trim(); if(v){ applyBg(v); LS.set(K_BG,v); $("st_bgnote").textContent="Saved on this device."; } });
     $("st_bgreset").onclick=function(){ applyBg(""); LS.del(K_BG); $("st_bgurl").value=""; $("st_bgnote").textContent="Background reset to the New Year theme."; };
     $("st_theme").onchange=function(){ var t=this.value; applyTheme(t); LS.set(K_THEME,t); };
+    $("st_engine").onchange=function(){ LS.set("gf_engine",this.value); };
     $("st_girls").onchange=function(){ var hide=!this.checked; applyHide(hide); LS.set(K_HIDE,hide?"1":"0"); };
     $("st_savetitle").onclick=function(){ var v=$("st_title").value; applyTitle(v); if(v&&v.trim()) LS.set(K_TITLE,v.trim()); else LS.del(K_TITLE); };
     $("st_titlereset").onclick=function(){ applyTitle(""); LS.del(K_TITLE); $("st_title").value=""; };
@@ -1857,6 +1941,7 @@ initTabs();
   function open(){
     if(!modal) build();
     $("st_theme").value = LS.get(K_THEME)==="xmas" ? "xmas" : "ny";
+    $("st_engine").value = LS.get("gf_engine")==="classic" ? "classic" : "fast";
     $("st_girls").checked = LS.get(K_HIDE)!=="1";
     $("st_title").value = LS.get(K_TITLE)||"";
     var bg=LS.get(K_BG)||""; $("st_bgurl").value = bg.slice(0,5)==="data:" ? "" : bg;

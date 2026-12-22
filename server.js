@@ -5,6 +5,37 @@ const { Readable } = require('stream');
 const crypto = require('crypto');
 const accounts = require('./accounts');   // username + password accounts (see accounts.js)
 const zlib = require('zlib');
+
+// ---- fast proxy engine: a Wisp relay that the browser-side engine (public/sw.js + public/sj/) sends
+// every connection through. web ports only, no UDP, and never your server's own network. ----
+let wisp = null;
+try {
+  wisp = require('./lib/wisp-server.cjs');
+  const o = wisp.server.options;
+  o.port_whitelist = [80, 443, 8080, 8443];   // websites only
+  o.allow_udp_streams = false;
+  o.allow_private_ips = false; o.allow_loopback_ips = false;
+  o.stream_limit_total = 400;                 // per visitor connection
+  o.dns_result_order = 'ipv4first';
+  o.dns_ttl = 300;
+  wisp.logging.set_level(wisp.logging.WARN);
+} catch (e) { console.log('fast engine relay unavailable:', e.message); }
+// engine files: compressed once, then cached by browsers for a week (the ?v= in their URLs changes on updates)
+const SJ_TYPES = { '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8' };
+const sjCache = new Map();
+function sendEngineFile(req, res, file, maxAge) {
+  let c = sjCache.get(file);
+  if (!c) {
+    if (!fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+    const raw = fs.readFileSync(file);
+    c = { raw, gz: zlib.gzipSync(raw, { level: 9 }), type: SJ_TYPES[path.extname(file)] || 'application/octet-stream' };
+    sjCache.set(file, c);
+  }
+  const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  const h = { 'content-type': c.type, 'cache-control': maxAge ? 'public, max-age=' + maxAge : 'no-cache', 'vary': 'Accept-Encoding' };
+  if (gz) h['content-encoding'] = 'gzip';
+  res.writeHead(200, h); res.end(gz ? c.gz : c.raw);
+}
 try { dns.setDefaultResultOrder('ipv4first'); } catch (e) {}
 try { if (net.setDefaultAutoSelectFamily) net.setDefaultAutoSelectFamily(true); } catch (e) {}
 
@@ -1161,6 +1192,16 @@ const server = http.createServer(async (req, res) => {
         .replace('window.GF_BOOT=null;', () => 'window.GF_BOOT=' + boot + ';');
       return sendText(req, res, 200, 'text/html; charset=utf-8', html, { 'cache-control': 'no-store' });
     }
+    if (url.pathname === '/sw.js') {                 // the fast engine's service worker (must not be cached long)
+      res.setHeader('service-worker-allowed', '/');
+      return sendEngineFile(req, res, path.join(__dirname, 'public', 'sw.js'), 0);
+    }
+    { const m = /^\/sj\/([a-z.]+\.(?:js|wasm|txt))$/.exec(url.pathname);
+      if (m) return sendEngineFile(req, res, path.join(__dirname, 'public', 'sj', m[1]), 604800); }
+    if (url.pathname.startsWith('/scramjet/')) {     // the engine wasn't running for this request: use the classic proxy
+      let raw = ''; try { raw = decodeURIComponent(url.pathname.slice(10) + url.search); } catch (e) {}
+      res.writeHead(302, { location: /^https?:\/\//i.test(raw) ? '/go?url=' + encodeURIComponent(raw) : '/' }); return res.end();
+    }
     if (url.pathname.startsWith('/ml/')) return mlHttp(req, res, url.pathname.slice(3) + url.search);
     if (url.pathname === '/maclink') {               // your MacLink launcher page (public/maclink.html)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
@@ -1198,5 +1239,12 @@ const server = http.createServer(async (req, res) => {
     res.end(page('Could not load that page', e.message || 'Unknown error'));
   }
 });
-server.on('upgrade', mlUpgrade);
+server.on('upgrade', (req, socket, head) => {
+  if (req.url === '/wisp/' || req.url.startsWith('/wisp/?')) {
+    if (!wisp) return socket.destroy();
+    if (ACCESS_CODE && !(req.headers.cookie || '').includes('ac=' + encodeURIComponent(ACCESS_CODE))) return socket.destroy();
+    return wisp.server.routeRequest(req, socket, head);
+  }
+  mlUpgrade(req, socket, head);
+});
 server.listen(PORT, () => console.log('Running at http://localhost:' + PORT));
